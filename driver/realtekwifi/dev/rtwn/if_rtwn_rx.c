@@ -403,7 +403,7 @@ rtwn_rx_common(struct rtwn_softc *sc, struct mbuf *m, void *desc)
 			len = pktlen;
 		if (rtwn_rx_chan_from_ies(ic, &rxs, (const uint8_t *)wh,
 		    len - IEEE80211_CRC_LEN)) {
-			/* net80211 drops frames of an unknown version. */
+			/* A mark for the bus code, which drops the frame. */
 			wh->i_fc[0] |= IEEE80211_FC0_VERSION_MASK;
 		}
 	}

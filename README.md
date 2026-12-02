@@ -28,6 +28,10 @@ Not done yet:
 - 80 MHz channels are written, register for register like Linux, but
   have never met an 80 MHz access point. The same goes for 40 MHz with the
   primary channel in the upper half, and 40 MHz on 2.4 GHz.
+- 2.4 GHz has not joined since the wide-channel change: five test joins
+  on channel 1 timed out at authentication, with the same register writes
+  and the same signal as the joins that worked before. Cause not found
+  yet; 5 GHz at 20 and 40 MHz is fine.
 - Hardware encryption
 - IQ calibration and thermal power tracking
 - Bluetooth coexistence beyond the antenna setup
