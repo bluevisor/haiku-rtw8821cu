@@ -274,6 +274,36 @@ r21c_fill_tx_desc(struct rtwn_softc *sc, struct ieee80211_node *ni,
 
 extern int r21cu_trace;
 
+/*
+ * net80211 sends management frames at the lowest rate of the band. An
+ * access point that has its low rates switched off (common on 5 GHz:
+ * nothing below 12 Mbit/s) does not even acknowledge those. For frames
+ * to a known station use its lowest basic rate instead, like mac80211.
+ */
+static uint8_t
+r21c_tx_raw_ridx(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
+    uint8_t ridx)
+{
+	const struct ieee80211_rateset *rs = &ni->ni_rates;
+	int i, rate, basic;
+
+	if (IEEE80211_IS_MULTICAST(wh->i_addr1) ||
+	    !IEEE80211_ADDR_EQ(wh->i_addr1, ni->ni_macaddr))
+		return (ridx);
+
+	basic = 0;
+	for (i = 0; i < rs->rs_nrates; i++) {
+		if (!(rs->rs_rates[i] & IEEE80211_RATE_BASIC))
+			continue;
+		rate = rs->rs_rates[i] & IEEE80211_RATE_VAL;
+		if (basic == 0 || rate < basic)
+			basic = rate;
+	}
+	if (basic != 0 && rate2ridx(basic) > ridx)
+		ridx = rate2ridx(basic);
+	return (ridx);
+}
+
 void
 r21c_fill_tx_desc_raw(struct rtwn_softc *sc, struct ieee80211_node *ni,
     struct mbuf *m, void *buf, const struct ieee80211_bpf_params *params)
@@ -296,7 +326,8 @@ r21c_fill_tx_desc_raw(struct rtwn_softc *sc, struct ieee80211_node *ni,
 
 	txd->txdw1 |= htole32(SM(R21C_TXDW1_MACID, RTWN_MACID_BC));
 	txd->txdw1 |= htole32(SM(R21C_TXDW1_QSEL, R21C_TXDW1_QSEL_MGNT));
-	r21c_tx_fixed_rate(txd, rate2ridx(params->ibp_rate0));
+	r21c_tx_fixed_rate(txd, r21c_tx_raw_ridx(ni, wh,
+	    rate2ridx(params->ibp_rate0)));
 	/* Bring-up: ask the chip whether the frame was acknowledged. */
 	if (r21cu_trace >= 1 && !IEEE80211_IS_MULTICAST(wh->i_addr1)) {
 		txd->txdw2 |= htole32(R21C_TXDW2_SPE_RPT);

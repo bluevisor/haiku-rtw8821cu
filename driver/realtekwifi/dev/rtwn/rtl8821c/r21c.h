@@ -45,6 +45,8 @@ struct r21c_softc {
 	uint8_t			pkg_type;
 	int			rfe_btg;	/* 2.4 GHz shares the BT path */
 	int			powered;
+	/* Antenna grant as last set: -1 unknown, else "is 5 GHz". */
+	int			coex_5ghz;
 
 	/* First page of the Tx buffer kept for the driver and firmware. */
 	uint16_t		rsvd_boundary;
@@ -77,6 +79,7 @@ int	r21c_ltecoex_write(struct rtwn_softc *, uint16_t, uint32_t);
 
 /* r21c_coex.c */
 int	r21c_coex_init(struct rtwn_softc *);
+void	r21c_coex_set_band(struct rtwn_softc *, int);
 
 /* r21c_chan.c */
 void	r21c_set_chan(struct rtwn_softc *, struct ieee80211_channel *);

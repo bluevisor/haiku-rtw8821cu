@@ -508,7 +508,9 @@ r21cu_attach(struct rtwn_usb_softc *uc)
 	 * 5 GHz is off for now. Scanning works there, but access points do
 	 * not acknowledge unicast frames (the chip reports "retry limit"
 	 * for every one; seen on two access points), so nothing can
-	 * connect. 2.4 GHz connects fine.
+	 * connect. 2.4 GHz connects fine. Already ruled out: the receive
+	 * filter, the antenna grant (r21c_coex_set_band) and the frame
+	 * rate (r21c_tx_raw_ridx). Define R21CU_5GHZ to work on it.
 	 */
 #ifdef R21CU_5GHZ
 	sc->chan_num_5ghz[0]		= nitems(r12a_chan_5ghz_0);

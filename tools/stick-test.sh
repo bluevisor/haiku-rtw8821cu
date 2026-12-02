@@ -25,6 +25,12 @@ scp -q "$TMP" haiku-stick:/tmp/rtw.new
 ssh -o ConnectTimeout=8 haiku-stick "
 D=/boot/system/non-packaged/add-ons/kernel/drivers
 I=/dev/net/realtekwifi/0
+# Every unload costs Haiku's driver layer one reference to the PCI bus
+# module; the 11th swap after a boot ends in a kernel panic (ref count of
+# B_KEEP_LOADED module bus_managers/pci/v1 dropped to 0). Stop before that.
+N=\$(cat /var/shared_memory/rtw8821cu-swaps 2>/dev/null || echo 0)
+if [ \$N -ge 8 ]; then echo 'TOO-MANY-SWAPS: reboot the stick first'; exit 0; fi
+echo \$((N + 1)) > /var/shared_memory/rtw8821cu-swaps
 touch /var/shared_memory/rtw8821cu-test
 rm -f /var/shared_memory/rtw8821cu-join
 [ \"$JOIN\" = join ] && touch /var/shared_memory/rtw8821cu-join
@@ -44,4 +50,5 @@ sleep 4
 sleep $SECS
 cat /var/log/syslog.1 /var/log/syslog | grep -a -v 'sdhci\|mmc_bus\|^AUTH' | awk '/MARK-RESTART/{f=1} f'
 " </dev/null > "$OUT"
+if grep -q TOO-MANY-SWAPS "$OUT"; then echo "refused: 8 driver swaps since boot, reboot the stick (it panics at 11)"; exit 3; fi
 echo "$(grep -c 'rtw W' "$OUT") register writes logged in $OUT"

@@ -126,6 +126,7 @@ r21c_coex_init(struct rtwn_softc *sc)
 	}
 	if (error != 0)
 		return (error);
+	rs->coex_5ghz = 0;
 
 	/* The Wi-Fi side controls the antenna path... */
 	rtwn_setbits_1(sc, R21C_SYS_SDIO_CTRL + 3, 0, 0x04);
@@ -147,4 +148,26 @@ r21c_coex_init(struct rtwn_softc *sc)
 	    sizeof(tdma_off));
 #endif
 	return (error);
+}
+
+/*
+ * On 5 GHz Bluetooth is not in the way, and Wi-Fi's grant is forced on
+ * instead of left to the arbiter, as the Linux driver does.
+ * rtw88: rtw_coex_set_ant_path(COEX_SET_ANT_5G / COEX_SET_ANT_2G).
+ */
+void
+r21c_coex_set_band(struct rtwn_softc *sc, int is5ghz)
+{
+	struct r21c_softc *rs = R21C_SOFTC(sc);
+	uint32_t val;
+
+	if (rs->coex_5ghz == is5ghz)
+		return;
+	if (r21c_ltecoex_read(sc, R21C_LTECOEX_GNT, &val) != 0)
+		return;
+	val &= ~(R21C_LTECOEX_GNT_BT | R21C_LTECOEX_GNT_WL);
+	if (is5ghz)
+		val |= R21C_LTECOEX_GNT_WL;
+	if (r21c_ltecoex_write(sc, R21C_LTECOEX_GNT, val) == 0)
+		rs->coex_5ghz = is5ghz;
 }

@@ -232,6 +232,7 @@ r21c_set_chan(struct rtwn_softc *sc, struct ieee80211_channel *c)
 
 	r21c_set_chan_mac(sc, chan);
 	r21c_set_chan_rf(sc, chan);
+	r21c_coex_set_band(sc, chan > 14);
 
 	/* Receive filter for 20 MHz. rtw88: rtw8821c_set_channel_rxdfir(). */
 	rtwn_bb_setbits(sc, R21C_ACBB0, 0x30000000, 0x20000000);
