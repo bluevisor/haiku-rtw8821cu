@@ -1,0 +1,9 @@
+#!/bin/sh
+# GCC 15 defaults to C23 and turns old-C constructs into errors; the r1beta6 tree
+# was written for GCC 13. Give C sources the old rules; C++ and linking pass through.
+for a in "$@"; do
+	case "$a" in
+	*.c) exec gcc -std=gnu17 -fpermissive "$@" ;;
+	esac
+done
+exec gcc "$@"

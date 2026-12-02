@@ -1920,13 +1920,23 @@ rtwn_init(struct rtwn_softc *sc)
 
 #ifndef RTWN_WITHOUT_UCODE
 	/* Load 8051 microcode. */
-	error = rtwn_load_firmware(sc);
+	if (sc->sc_fw_load != NULL)
+		error = sc->sc_fw_load(sc);
+	else
+		error = rtwn_load_firmware(sc);
 	if (error == 0)
 		sc->sc_flags |= RTWN_FW_LOADED;
 
 	/* Init firmware commands ring. */
 	sc->fwcur = 0;
 #endif
+
+	if (sc->sc_hw_init != NULL) {
+		error = sc->sc_hw_init(sc);
+		if (error != 0)
+			goto fail;
+		goto mac_done;
+	}
 
 	/* Initialize MAC block. */
 	error = rtwn_mac_init(sc);
@@ -1950,6 +1960,7 @@ rtwn_init(struct rtwn_softc *sc)
 	/* Init interrupts. */
 	rtwn_init_intr(sc);
 
+mac_done:
 	for (i = 0; i < nitems(sc->vaps); i++) {
 		struct rtwn_vap *uvp = sc->vaps[i];
 
@@ -1967,6 +1978,9 @@ rtwn_init(struct rtwn_softc *sc)
 
 	/* Initialize Rx filter. */
 	rtwn_rxfilter_init(sc);
+
+	if (sc->sc_hw_init != NULL)
+		goto phy_done;
 
 	/* Set short/long retry limits. */
 	rtwn_write_2(sc, R92C_RL,
@@ -1998,6 +2012,7 @@ rtwn_init(struct rtwn_softc *sc)
 	rtwn_init_bb(sc);
 	rtwn_init_rf(sc);
 
+phy_done:
 	/* Initialize wireless band. */
 	rtwn_set_chan(sc, ic->ic_curchan);
 
@@ -2015,6 +2030,9 @@ rtwn_init(struct rtwn_softc *sc)
 				goto fail;
 		}
 	}
+
+	if (sc->sc_hw_init != NULL)
+		goto misc_done;
 
 	/* Initialize antenna selection. */
 	rtwn_init_antsel(sc);
@@ -2034,6 +2052,7 @@ rtwn_init(struct rtwn_softc *sc)
 	/* Initialize MRR. */
 	rtwn_mrr_init(sc);
 
+misc_done:
 	/* Device-specific post initialization. */
 	rtwn_post_init(sc);
 

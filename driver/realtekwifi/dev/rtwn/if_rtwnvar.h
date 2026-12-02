@@ -303,6 +303,8 @@ struct rtwn_softc {
 	int		(*sc_power_on)(struct rtwn_softc *);
 	void		(*sc_power_off)(struct rtwn_softc *);
 #ifndef RTWN_WITHOUT_UCODE
+	/* Replaces the RTL8192C-style page download when set. */
+	int		(*sc_fw_load)(struct rtwn_softc *);
 	void		(*sc_fw_reset)(struct rtwn_softc *, int);
 	void		(*sc_fw_download_enable)(struct rtwn_softc *, int);
 #endif
@@ -397,6 +399,13 @@ struct rtwn_softc {
 	int				txdesc_len;
 	int				efuse_maxlen;
 	int				efuse_maplen;
+	/* The chip powers its efuse itself: skip the RTL8192C-style switch. */
+	int				efuse_no_power_switch;
+	/*
+	 * Chips that set up MAC, baseband and radio in their own order
+	 * (the RTL8821C generation) do all of it here.
+	 */
+	int				(*sc_hw_init)(struct rtwn_softc *);
 
 	uint16_t			rx_dma_size;
 

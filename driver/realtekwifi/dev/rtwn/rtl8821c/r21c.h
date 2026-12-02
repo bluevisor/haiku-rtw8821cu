@@ -1,0 +1,81 @@
+/*-
+ * SPDX-License-Identifier: BSD-3-Clause
+ *
+ * Copyright (c) 2026 John Zheng <bluevisor@gmail.com>
+ *
+ * RTL8821C backend for rtwn. Hardware knowledge comes from the Linux rtw88
+ * driver (Copyright(c) 2018-2019 Realtek Corporation, dual-licensed
+ * GPL-2.0 OR BSD-3-Clause).
+ */
+
+#ifndef R21C_H
+#define R21C_H
+
+#include <dev/rtwn/rtl8812a/r12a_var.h>
+
+/* Efuse: 512 physical bytes, 512-byte logical map. */
+#define R21C_EFUSE_MAX_LEN		512
+#define R21C_EFUSE_MAP_LEN		512
+
+/* The 24.11.0 image is 139472 bytes. */
+#define R21C_MAX_FW_SIZE		0x30000
+
+/*
+ * The RTL8821C is close enough to the RTL8812A / RTL8821A that their
+ * routines keep working for the parts it did not change, so its private
+ * data starts with theirs.
+ */
+struct r21c_softc {
+	struct r12a_softc	rs12;		/* must be the first */
+
+	uint8_t			cut;		/* 0 = A, 1 = B, ... */
+	uint8_t			rfe_option;
+	uint8_t			pkg_type;
+	int			rfe_btg;	/* 2.4 GHz shares the BT path */
+	int			powered;
+
+	/* First page of the Tx buffer kept for the driver and firmware. */
+	uint16_t		rsvd_boundary;
+	/* Transmit filter registers as the tables leave them. */
+	uint32_t		ch_param[3];
+	/* Sequence number of the next firmware command packet. */
+	uint16_t		h2c_seq;
+	/* First page of the firmware command queue. */
+	uint16_t		rsvd_h2cq_addr;
+};
+
+#define R21C_SOFTC(_sc)	((struct r21c_softc *)((_sc)->sc_priv))
+
+/* r21c_init.c */
+int	r21c_hw_init(struct rtwn_softc *);
+int	r21c_power_on(struct rtwn_softc *);
+void	r21c_power_off(struct rtwn_softc *);
+void	r21c_read_chipid_vendor(struct rtwn_softc *, uint32_t);
+void	r21c_efuse_postread(struct rtwn_softc *);
+
+/* r21c_fw.c */
+#ifndef RTWN_WITHOUT_UCODE
+int	r21c_fw_load(struct rtwn_softc *);
+int	r21c_fw_send_info(struct rtwn_softc *);
+int	r21c_ltecoex_read(struct rtwn_softc *, uint16_t, uint32_t *);
+int	r21c_ltecoex_write(struct rtwn_softc *, uint16_t, uint32_t);
+#endif
+
+/* r21c_coex.c */
+int	r21c_coex_init(struct rtwn_softc *);
+
+/* r21c_chan.c */
+void	r21c_set_chan(struct rtwn_softc *, struct ieee80211_channel *);
+
+/* r21c_mac.c */
+int	r21c_mac_init(struct rtwn_softc *);
+
+/* r21c_phy.c */
+uint32_t	r21c_rf_read(struct rtwn_softc *, int, uint8_t);
+void	r21c_rf_write(struct rtwn_softc *, int, uint8_t, uint32_t);
+void	r21c_phy_init(struct rtwn_softc *);
+
+/* r21c_rom.c */
+void	r21c_parse_rom(struct rtwn_softc *, uint8_t *);
+
+#endif	/* R21C_H */

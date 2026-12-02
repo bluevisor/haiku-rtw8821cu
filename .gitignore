@@ -1,2 +1,3 @@
 recon/*.pcap
+recon/*.bin
 .DS_Store
