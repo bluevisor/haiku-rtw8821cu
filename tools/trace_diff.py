@@ -12,12 +12,20 @@ left out on both sides. By default the Linux side starts at its second power-on
 import difflib, re, sys
 
 SKIP = {0x04e0, 0x0030, 0x0031, 0x0032, 0x0033}
+REPEAT = re.compile(r'Last message repeated (\d+) time')
 W = re.compile(r'\bW(8|16|32)\s+0x([0-9a-f]{4}) = 0x([0-9a-f]+)')
 
 def writes(path, start=None, tagged=False):
     out = []
+    last_was_write = False
     for line in open(path, errors='replace'):
-        if tagged and 'rtw W' not in line:
+        # syslog folds identical consecutive lines into one "repeated" line
+        r = REPEAT.search(line)
+        if tagged and r and out and last_was_write:
+            out.extend([out[-1]] * int(r.group(1)))
+            continue
+        last_was_write = 'rtw W' in line
+        if tagged and not last_was_write:
             continue
         if start is not None:
             try:

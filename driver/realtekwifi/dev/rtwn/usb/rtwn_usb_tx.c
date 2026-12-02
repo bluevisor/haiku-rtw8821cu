@@ -170,7 +170,8 @@ tr_setup:
 		 * Note: if this is a beacon frame, ensure that it will go
 		 * into appropriate queue.
 		 */
-		if (data->ni == NULL && RTWN_CHIP_HAS_BCNQ1(sc))
+		if (data->ni == NULL && data->id != RTWN_VAP_ID_INVALID &&
+		    RTWN_CHIP_HAS_BCNQ1(sc))
 			rtwn_switch_bcnq(sc, data->id);
 		usbd_xfer_set_frame_data(xfer, 0, data->buf, data->buflen);
 		usbd_transfer_submit(xfer);
@@ -366,7 +367,7 @@ rtwn_usb_tx_raw(struct rtwn_softc *sc, const uint8_t *buf, int len)
 
 	memcpy(data->buf, buf, len);
 	data->buflen = len;
-	data->id = 0;
+	data->id = RTWN_VAP_ID_INVALID;	/* not a beacon */
 	data->ni = NULL;
 	data->m = NULL;
 	data->qid = RTWN_BULK_TX_VO;
