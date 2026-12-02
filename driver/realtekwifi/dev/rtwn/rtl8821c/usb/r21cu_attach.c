@@ -243,6 +243,7 @@ r21cu_temp_read(struct rtwn_softc *sc)
 #ifdef R21CU_JOIN_FLAG
 extern int	open(const char *, int, ...);
 extern int	close(int);
+extern int	rtwn_test_only_chan;
 #endif
 
 static void
@@ -261,6 +262,28 @@ r21cu_vap_preattach(struct rtwn_softc *sc, struct ieee80211vap *vap)
 			    R21CU_JOIN_FLAG);
 		} else
 			close(fd);
+	}
+	/*
+	 * Test aid: a file named <R21CU_JOIN_FLAG>-chan<N> makes only the
+	 * access points on channel N visible.
+	 */
+	{
+		char path[64];
+		int chan, fd;
+
+		rtwn_test_only_chan = 0;
+		for (chan = 1; chan <= 177; chan++) {
+			snprintf(path, sizeof(path), "%s-chan%d",
+			    R21CU_JOIN_FLAG, chan);
+			fd = open(path, 0);
+			if (fd < 0)
+				continue;
+			close(fd);
+			rtwn_test_only_chan = chan;
+			device_printf(sc->sc_dev,
+			    "test: only access points on channel %d\n", chan);
+			break;
+		}
 	}
 #endif
 }
@@ -309,10 +332,32 @@ r21cu_attach_private(struct rtwn_softc *sc)
 	sc->sc_priv = rs;
 }
 
+/* rtw88: rtw_init_ht_cap() and rtw_init_vht_cap(), one spatial stream. */
 static void
 r21cu_adj_devcaps(struct rtwn_softc *sc)
 {
-	/* 20 MHz only until r21c_set_chan() can do wider channels. */
+	struct ieee80211com *ic = &sc->sc_ic;
+
+	/* 40 MHz channels; rtwn_getradiocaps() wants this for 80 MHz too. */
+	sc->sc_ht40 = 1;
+	ic->ic_htcaps |=
+	    IEEE80211_HTCAP_CHWIDTH40 |
+	    IEEE80211_HTCAP_SHORTGI40 |
+	    IEEE80211_HTCAP_DSSSCCK40;
+
+	/*
+	 * 802.11ac with 80 MHz channels. The frame size stays at the
+	 * smallest choice (3895 bytes), which is what the receive path
+	 * can take in one piece.
+	 */
+	ic->ic_flags_ext |= IEEE80211_FEXT_VHT;
+	ic->ic_vht_cap.vht_cap_info =
+	    IEEE80211_VHTCAP_MAX_MPDU_LENGTH_3895 |
+	    IEEE80211_VHTCAP_SHORT_GI_80 |
+	    IEEE80211_VHTCAP_HTC_VHT |
+	    _IEEE80211_SHIFTMASK(7,
+	      IEEE80211_VHTCAP_MAX_A_MPDU_LENGTH_EXPONENT_MASK);
+	rtwn_attach_vht_cap_info_mcs(sc);
 }
 
 /* Bring-up aid: log the descriptor of each frame sent, as the capture has it. */
@@ -545,8 +590,6 @@ r21cu_attach(struct rtwn_usb_softc *uc)
 
 	sc->ntxchains			= 1;
 	sc->nrxchains			= 1;
-
-	sc->sc_ht40			= 0;
 
 	r21cu_attach_private(sc);
 }

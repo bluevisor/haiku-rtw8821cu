@@ -46,9 +46,13 @@ logger MARK-RESTART
 cp /tmp/rtw.new \$D/bin/realtekwifi8821c
 ln -s ../../bin/realtekwifi8821c \$D/dev/net/realtekwifi8821c
 sleep 4
+# Haiku keeps a removed interface as busy while any program still has a
+# connection open over it, and then refuses to create it again.
+ifconfig \$I >/dev/null 2>&1 || ifconfig \$I up 2>/dev/null || echo INTERFACE-STUCK
 [ \"$JOIN\" = join ] || ifconfig \$I scan >/dev/null 2>&1
 sleep $SECS
 cat /var/log/syslog.1 /var/log/syslog | grep -a -v 'sdhci\|mmc_bus\|^AUTH' | awk '/MARK-RESTART/{f=1} f'
 " </dev/null > "$OUT"
 if grep -q TOO-MANY-SWAPS "$OUT"; then echo "refused: 8 driver swaps since boot, reboot the stick (it panics at 11)"; exit 3; fi
+if grep -q INTERFACE-STUCK "$OUT"; then echo "stuck: Haiku still holds the old interface (a program has connections open over Wi-Fi); close it or reboot"; exit 4; fi
 echo "$(grep -c 'rtw W' "$OUT") register writes logged in $OUT"

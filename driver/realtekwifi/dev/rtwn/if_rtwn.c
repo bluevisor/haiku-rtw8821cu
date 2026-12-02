@@ -532,6 +532,27 @@ rtwn_set_ic_opmode(struct rtwn_softc *sc)
 		ic->ic_opmode = IEEE80211_M_MONITOR;
 }
 
+#ifdef __HAIKU__
+/*
+ * On Haiku a "get media" answers with the active media word, where FreeBSD
+ * answers with the configured one. wpa_supplicant reads it and writes it
+ * back when it takes over an interface, which would pin the interface to
+ * the mode of the channel it sat on at that moment (11b right after
+ * start: no 5 GHz scanning from then on). Nothing on Haiku picks a mode
+ * on purpose, so the mode stays automatic.
+ */
+static int
+rtwn_media_change(if_t ifp)
+{
+	struct ieee80211vap *vap = ifp->if_softc;
+	int error;
+
+	error = ieee80211_media_change(ifp);
+	vap->iv_des_mode = IEEE80211_MODE_AUTO;
+	return (error);
+}
+#endif
+
 static struct ieee80211vap *
 rtwn_vap_create(struct ieee80211com *ic, const char name[IFNAMSIZ], int unit,
     enum ieee80211_opmode opmode, int flags,
@@ -656,8 +677,13 @@ rtwn_vap_create(struct ieee80211com *ic, const char name[IFNAMSIZ], int unit,
 	ieee80211_ratectl_init(vap);
 
 	/* complete setup */
+#ifdef __HAIKU__
+	ieee80211_vap_attach(vap, rtwn_media_change,
+	    ieee80211_media_status, mac);
+#else
 	ieee80211_vap_attach(vap, ieee80211_media_change,
 	    ieee80211_media_status, mac);
+#endif
 
 	RTWN_LOCK(sc);
 	rtwn_set_ic_opmode(sc);

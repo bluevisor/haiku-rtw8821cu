@@ -63,6 +63,8 @@
 #include <dev/rtwn/rtl8821c/r21c.h>
 #include <dev/rtwn/rtl8821c/r21c_reg.h>
 
+extern int r21cu_trace;
+
 /* Change some bits of a radio register. */
 static void
 r21c_rf_setbits(struct rtwn_softc *sc, uint8_t addr, uint32_t clr,
@@ -103,9 +105,12 @@ r21c_switch_rf_set(struct rtwn_softc *sc, int is5ghz)
 	rtwn_bb_write(sc, R21C_RFECTL, reg);
 }
 
-/* rtw88: rtw8821c_set_channel_bb(), 20 MHz. */
+/*
+ * rtw88: rtw8821c_set_channel_bb(). chan is the center of the whole channel,
+ * sc_idx says where the primary 20 MHz sits inside it (R21C_SC_*).
+ */
 static void
-r21c_set_chan_bb(struct rtwn_softc *sc, uint8_t chan)
+r21c_set_chan_bb(struct rtwn_softc *sc, uint8_t chan, int bw, int sc_idx)
 {
 	struct r21c_softc *rs = R21C_SOFTC(sc);
 	uint32_t val;
@@ -154,18 +159,45 @@ r21c_set_chan_bb(struct rtwn_softc *sc, uint8_t chan)
 		rtwn_bb_setbits(sc, R21C_CLKTRK, 0x1ffe0000, val << 17);
 	}
 
-	/* 20 MHz. */
 	val = rtwn_bb_read(sc, R21C_ADCCLK);
-	rtwn_bb_write(sc, R21C_ADCCLK, (val & 0xffcffc00) | 0x10010000);
+	switch (bw) {
+	case R21C_BW_40:
+		/* Which half the CCK receiver listens to. */
+		rtwn_bb_setbits(sc, R21C_RXSB, 0x10,
+		    sc_idx == R21C_SC_20_UPPER ? 0x10 : 0);
+		val = (val & 0xff3ff300) | 0x20020000 |
+		    ((sc_idx & 0xf) << 2) | R21C_BW_40;
+		break;
+	case R21C_BW_80:
+		val = (val & 0xfcffcf00) | 0x40040000 |
+		    ((sc_idx & 0xf) << 2) | R21C_BW_80;
+		break;
+	default:
+		val = (val & 0xffcffc00) | 0x10010000;
+		break;
+	}
+	rtwn_bb_write(sc, R21C_ADCCLK, val);
 	rtwn_bb_setbits(sc, R21C_ADC160, 0, 0x40000000);
 }
 
-/* rtw88: rtw_set_channel_mac(), 20 MHz. */
+/* rtw88: rtw_set_channel_mac(). */
 static void
-r21c_set_chan_mac(struct rtwn_softc *sc, uint8_t chan)
+r21c_set_chan_mac(struct rtwn_softc *sc, uint8_t chan, int bw, int sc_idx)
 {
-	rtwn_write_1(sc, R21C_DATA_SC, 0);
-	rtwn_setbits_4(sc, R21C_WMAC_TRXPTCL_CTL, 0x00000180, 0);
+	uint8_t sc40 = 0;
+
+	/*
+	 * Where narrower frames go inside the channel: the primary 20 MHz,
+	 * and on an 80 MHz channel the 40 MHz half holding it.
+	 */
+	if (bw == R21C_BW_80) {
+		sc40 = (sc_idx == R21C_SC_20_UPPER ||
+		    sc_idx == R21C_SC_20_UPMOST) ?
+		    R21C_SC_40_UPPER : R21C_SC_40_LOWER;
+	}
+	rtwn_write_1(sc, R21C_DATA_SC, (sc_idx & 0xf) | (sc40 << 4));
+	rtwn_setbits_4(sc, R21C_WMAC_TRXPTCL_CTL, 0x00000180,
+	    bw == R21C_BW_80 ? 0x100 : bw == R21C_BW_40 ? 0x080 : 0);
 
 	/* The MAC always runs from the 80 MHz clock. */
 	rtwn_setbits_4(sc, R21C_AFE_XTAL_CTRL, 0x00300000, 0);
@@ -176,9 +208,9 @@ r21c_set_chan_mac(struct rtwn_softc *sc, uint8_t chan)
 	rtwn_setbits_1(sc, R21C_CCK_CHECK, 0x80, chan > 14 ? 0x80 : 0);
 }
 
-/* rtw88: rtw8821c_set_channel_rf(), 20 MHz. */
+/* rtw88: rtw8821c_set_channel_rf(). */
 static void
-r21c_set_chan_rf(struct rtwn_softc *sc, uint8_t chan)
+r21c_set_chan_rf(struct rtwn_softc *sc, uint8_t chan, int bw)
 {
 	uint32_t reg18;
 
@@ -192,7 +224,8 @@ r21c_set_chan_rf(struct rtwn_softc *sc, uint8_t chan)
 		reg18 |= R21C_RF_CHNLBW_RFSI_GE;
 	else if (chan > 140)
 		reg18 |= R21C_RF_CHNLBW_RFSI_GT;
-	reg18 |= R21C_RF_CHNLBW_BW_20;
+	reg18 |= bw == R21C_BW_80 ? R21C_RF_CHNLBW_BW_80 :
+	    bw == R21C_BW_40 ? R21C_RF_CHNLBW_BW_40 : R21C_RF_CHNLBW_BW_20;
 
 	r21c_switch_rf_set(sc, chan > 14);
 	if (chan <= 14) {
@@ -209,19 +242,62 @@ r21c_set_chan_rf(struct rtwn_softc *sc, uint8_t chan)
 }
 
 /*
- * Tune to a channel. 20 MHz wide only for now.
- * rtw88: rtw8821c_set_channel().
+ * Tune to a channel, 20, 40 or 80 MHz wide.
+ * rtw88: rtw_update_channel() and rtw8821c_set_channel().
  */
 void
 r21c_set_chan(struct rtwn_softc *sc, struct ieee80211_channel *c)
 {
 	static const uint16_t swing2setting[4] = { 0x200, 0x16a, 0x101, 0x0b6 };
 	struct r21c_softc *rs = R21C_SOFTC(sc);
-	const uint8_t chan = rtwn_chan2centieee(c);
-	uint8_t cch[R21C_BW_80 + 1] = { chan, 0, 0 };
-	uint8_t swing;
+	const uint8_t pri = c->ic_ieee;
+	uint8_t cch[R21C_BW_80 + 1] = { pri, 0, 0 };
+	uint8_t chan, swing;
+	int bw, sc_idx;
 
-	r21c_set_chan_bb(sc, chan);
+	/* Center of the whole channel, and where the primary sits in it. */
+	chan = rtwn_chan2centieee(c);
+	sc_idx = R21C_SC_DONT_CARE;
+	bw = R21C_BW_20;
+	if (IEEE80211_IS_CHAN_VHT80(c) && chan != pri) {
+		bw = R21C_BW_80;
+		if (pri > chan) {
+			sc_idx = pri - chan == 2 ?
+			    R21C_SC_20_UPPER : R21C_SC_20_UPMOST;
+			cch[R21C_BW_40] = chan + 4;
+		} else {
+			sc_idx = chan - pri == 2 ?
+			    R21C_SC_20_LOWER : R21C_SC_20_LOWEST;
+			cch[R21C_BW_40] = chan - 4;
+		}
+	} else if ((IEEE80211_IS_CHAN_HT40(c) || IEEE80211_IS_CHAN_VHT40(c)) &&
+	    chan != pri) {
+		bw = R21C_BW_40;
+		sc_idx = pri > chan ? R21C_SC_20_UPPER : R21C_SC_20_LOWER;
+	} else
+		chan = pri;
+	cch[bw] = chan;
+
+	if (r21cu_trace >= 1) {
+		struct ieee80211com *ic = &sc->sc_ic;
+		const uint32_t base = c->ic_flags &
+		    ~(IEEE80211_CHAN_HT | IEEE80211_CHAN_VHT);
+
+		device_printf(sc->sc_dev, "rtw CHAN primary %d center %d "
+		    "width %d position %d flags 0x%x; list has ht40+ %d "
+		    "ht40- %d vht80 %d\n", pri, chan, 20 << bw, sc_idx,
+		    c->ic_flags,
+		    ieee80211_find_channel(ic, c->ic_freq,
+		    base | IEEE80211_CHAN_HT40U) != NULL,
+		    ieee80211_find_channel(ic, c->ic_freq,
+		    base | IEEE80211_CHAN_HT40D) != NULL,
+		    ieee80211_find_channel(ic, c->ic_freq,
+		    base | IEEE80211_CHAN_HT40U | IEEE80211_CHAN_VHT80) != NULL ||
+		    ieee80211_find_channel(ic, c->ic_freq,
+		    base | IEEE80211_CHAN_HT40D | IEEE80211_CHAN_VHT80) != NULL);
+	}
+
+	r21c_set_chan_bb(sc, chan, bw, sc_idx);
 
 	/* Baseband output scale from the ROM. */
 	swing = chan <= 14 ? rs->rs12.tx_bbswing_2g : rs->rs12.tx_bbswing_5g;
@@ -230,15 +306,18 @@ r21c_set_chan(struct rtwn_softc *sc, struct ieee80211_channel *c)
 	rtwn_bb_setbits(sc, R21C_TXSCALE_A, 0xffe00000,
 	    (uint32_t)swing2setting[swing / 3] << 21);
 
-	r21c_set_chan_mac(sc, chan);
-	r21c_set_chan_rf(sc, chan);
+	r21c_set_chan_mac(sc, chan, bw, sc_idx);
+	r21c_set_chan_rf(sc, chan, bw);
 	r21c_coex_set_band(sc, chan > 14);
 
-	/* Receive filter for 20 MHz. rtw88: rtw8821c_set_channel_rxdfir(). */
+	/* Digital filters. rtw88: rtw8821c_set_channel_rxdfir(). */
 	rtwn_bb_setbits(sc, R21C_ACBB0, 0x30000000, 0x20000000);
-	rtwn_bb_setbits(sc, R21C_ACBBRXFIR, 0x30000000, 0x20000000);
-	rtwn_bb_setbits(sc, R21C_TXDFIR, 0, 0x80000000);
-	rtwn_bb_setbits(sc, R21C_CHFIR, 0x80000000, 0);
+	rtwn_bb_setbits(sc, R21C_ACBBRXFIR, 0x30000000,
+	    bw == R21C_BW_80 ? 0x10000000 : 0x20000000);
+	rtwn_bb_setbits(sc, R21C_TXDFIR, 0x80000000,
+	    bw == R21C_BW_20 ? 0x80000000 : 0);
+	rtwn_bb_setbits(sc, R21C_CHFIR, 0x80000000,
+	    bw == R21C_BW_80 ? 0x80000000 : 0);
 
-	r21c_set_txpwr(sc, cch, R21C_BW_20);
+	r21c_set_txpwr(sc, cch, bw);
 }
