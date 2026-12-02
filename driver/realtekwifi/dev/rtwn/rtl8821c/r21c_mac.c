@@ -258,3 +258,18 @@ r21c_mac_init(struct rtwn_softc *sc)
 
 	return (0);
 }
+
+/*
+ * The generic code switches the "beacon function" bit off when a station
+ * leaves its network (r92c_beacon_enable). On this chip that cuts off
+ * reception for our own address: the next join's authentication frame is
+ * still acknowledged, but the reply never arrives, so joining a second
+ * network after a first one always timed out. rtw88 sets the bit once at
+ * start-up and never clears it; do the same.
+ */
+void
+r21c_beacon_enable(struct rtwn_softc *sc, int id, int enable)
+{
+
+	rtwn_setbits_1(sc, R21C_BCN_CTRL, 0, R21C_BCN_CTRL_EN_BCN);
+}

@@ -80,6 +80,7 @@ int	r21c_ltecoex_write(struct rtwn_softc *, uint16_t, uint32_t);
 /* r21c_coex.c */
 int	r21c_coex_init(struct rtwn_softc *);
 void	r21c_coex_set_band(struct rtwn_softc *, int);
+void	r21c_beacon_enable(struct rtwn_softc *, int, int);
 
 /* r21c_chan.c */
 void	r21c_set_chan(struct rtwn_softc *, struct ieee80211_channel *);
