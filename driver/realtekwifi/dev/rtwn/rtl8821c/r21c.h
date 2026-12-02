@@ -18,6 +18,15 @@
 #define R21C_BW_40		1
 #define R21C_BW_80		2
 
+/* Position of a narrower channel inside the tuned one (rtw88: RTW_SC_*). */
+#define R21C_SC_DONT_CARE	0
+#define R21C_SC_20_UPPER	1
+#define R21C_SC_20_LOWER	2
+#define R21C_SC_20_UPMOST	3
+#define R21C_SC_20_LOWEST	4
+#define R21C_SC_40_UPPER	9
+#define R21C_SC_40_LOWER	10
+
 /* 5 GHz channel groups the ROM calibration is stored by. */
 #define R21C_GROUPS_5G		14
 /* Rates with their own power: 4 CCK, 8 OFDM, MCS 0-7, VHT MCS 0-9. */

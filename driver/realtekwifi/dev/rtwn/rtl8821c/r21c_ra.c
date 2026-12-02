@@ -79,6 +79,8 @@
 #define R21C_CMD_RA_INFO	0x40
 #define R21C_CMD_RSSI_INFO	0x42
 
+extern int r21cu_trace;
+
 /* Rate bitmap: 4 CCK rates, 8 OFDM rates, then MCS 0-7 or VHT MCS 0-9. */
 #define R21C_RA_CCK		0x0000000f
 #define R21C_RA_OFDM		0x00000ff0
@@ -159,6 +161,15 @@ r21c_fw_send_ra_info(struct rtwn_softc *sc, int macid)
 	default:
 		sgi = rs_ht != NULL && ieee80211_ht_check_tx_shortgi_20(ni);
 		break;
+	}
+
+	if (r21cu_trace >= 1) {
+		device_printf(sc->sc_dev, "rtw RA chan %d flags 0x%x width %d; "
+		    "AP says: ht ctl %d 2nd %d chw %d, vht width %d "
+		    "center %d, vhtcap 0x%x\n",
+		    ni->ni_chan->ic_ieee, ni->ni_chan->ic_flags, 20 << bw,
+		    ni->ni_htctlchan, ni->ni_ht2ndchan, ni->ni_chw,
+		    ni->ni_vht_chanwidth, ni->ni_vht_chan1, ni->ni_vhtcap);
 	}
 
 	cmd[0] = macid;

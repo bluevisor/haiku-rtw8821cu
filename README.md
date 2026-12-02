@@ -17,13 +17,23 @@ Works:
 
 - Scanning on 2.4 and 5 GHz
 - WPA2 networks (encryption in software)
-- 2.4 GHz: about 15 Mbit/s down
-- 5 GHz: about 27 Mbit/s down, 13 Mbit/s up
+- 802.11ac on 5 GHz, 802.11n on 2.4 GHz, one spatial stream
+- 20 and 40 MHz channels. On a 40 MHz 5 GHz channel: about 45 Mbit/s
+  down, 24 Mbit/s up (20 MHz: 27 down, 13 up)
+- 2.4 GHz at 20 MHz: about 15 Mbit/s down
 - Leaving one network and joining another
 
 Not done yet:
 
-- 40 and 80 MHz channels (everything runs 20 MHz wide)
+- 80 MHz channels are written, register for register like Linux, but
+  have never met an 80 MHz access point. The same goes for 40 MHz with the
+  primary channel in the upper half, and 40 MHz on 2.4 GHz.
+- 2.4 GHz has not been joined again since the wide-channel change. The
+  only access points in reach steer dual-band clients to 5 GHz (they
+  rarely answer on 2.4 GHz, to Linux as well), so the forced test joins
+  say little. The chip's registers on channel 1 equal those of the Linux
+  driver; to be checked on a network without band steering.
+- No IQ calibration yet (Linux runs it before every authentication).
 - Hardware encryption
 - IQ calibration and thermal power tracking
 - Bluetooth coexistence beyond the antenna setup
@@ -36,6 +46,32 @@ The driver still has its bring-up guards:
 - Without `/var/shared_memory/rtw8821cu-join` it never joins a network by
   itself. Joining one you pick works either way.
 - Every register write goes to the system log.
+- A file `/var/shared_memory/rtw8821cu-join-chan<N>` present when the
+  driver loads hides every access point that is not on channel N, to pick
+  the one a test joins.
+- A file `/var/shared_memory/rtw8821cu-join-nowide` present when the
+  driver loads leaves out 40/80 MHz and 802.11ac.
+
+## Haiku quirks found on the way
+
+- `wpa_supplicant` reads the interface's media word and writes it back.
+  Haiku answers that read with the active media, so the write pins the
+  interface to the band it happened to be tuned to (often 2.4 GHz only).
+  The driver ignores the mode in a media change.
+- net80211 drops a retransmitted frame whenever its sequence number is not
+  above the last one recorded for the node. The comparison ignores the
+  wrap at 4096 and the record can come from another access point, so about
+  half of all retransmissions are dropped as duplicates. If the reply to
+  an authentication or association request arrives only as a
+  retransmission, the join times out. The driver now detects duplicates
+  of management frames itself, the way Linux does (same sender, same
+  sequence number), and clears the retry bit on the rest.
+- Unloading a FreeBSD-derived driver loses one reference to the PCI bus
+  module. The 11th unload after a boot ends in a kernel panic.
+- While any program still has a connection open over an interface, Haiku
+  keeps the removed interface around as "busy" and refuses to create it
+  again: `ifconfig ... up` fails with "General system error" after a
+  driver reload.
 
 ## Layout
 

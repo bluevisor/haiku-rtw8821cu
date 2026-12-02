@@ -75,6 +75,7 @@
 
 #include <dev/rtwn/rtl8812a/r12a.h>
 #include <dev/rtwn/rtl8812a/r12a_var.h>
+#include <dev/rtwn/rtl8812a/r12a_rx_desc.h>
 #include <dev/rtwn/rtl8812a/usb/r12au.h>
 #include <dev/rtwn/rtl8812a/usb/r12au_tx_desc.h>
 
@@ -243,6 +244,7 @@ r21cu_temp_read(struct rtwn_softc *sc)
 #ifdef R21CU_JOIN_FLAG
 extern int	open(const char *, int, ...);
 extern int	close(int);
+extern int	rtwn_test_only_chan;
 #endif
 
 static void
@@ -261,6 +263,28 @@ r21cu_vap_preattach(struct rtwn_softc *sc, struct ieee80211vap *vap)
 			    R21CU_JOIN_FLAG);
 		} else
 			close(fd);
+	}
+	/*
+	 * Test aid: a file named <R21CU_JOIN_FLAG>-chan<N> makes only the
+	 * access points on channel N visible.
+	 */
+	{
+		char path[64];
+		int chan, fd;
+
+		rtwn_test_only_chan = 0;
+		for (chan = 1; chan <= 177; chan++) {
+			snprintf(path, sizeof(path), "%s-chan%d",
+			    R21CU_JOIN_FLAG, chan);
+			fd = open(path, 0);
+			if (fd < 0)
+				continue;
+			close(fd);
+			rtwn_test_only_chan = chan;
+			device_printf(sc->sc_dev,
+			    "test: only access points on channel %d\n", chan);
+			break;
+		}
 	}
 #endif
 }
@@ -309,10 +333,46 @@ r21cu_attach_private(struct rtwn_softc *sc)
 	sc->sc_priv = rs;
 }
 
+/* rtw88: rtw_init_ht_cap() and rtw_init_vht_cap(), one spatial stream. */
 static void
 r21cu_adj_devcaps(struct rtwn_softc *sc)
 {
-	/* 20 MHz only until r21c_set_chan() can do wider channels. */
+	struct ieee80211com *ic = &sc->sc_ic;
+
+#ifdef R21CU_JOIN_FLAG
+	/* Test aid: <R21CU_JOIN_FLAG>-nowide gives 20 MHz 802.11n only. */
+	{
+		int fd = open(R21CU_JOIN_FLAG "-nowide", 0);
+
+		if (fd >= 0) {
+			close(fd);
+			device_printf(sc->sc_dev,
+			    "test: no 40/80 MHz, no 802.11ac\n");
+			return;
+		}
+	}
+#endif
+
+	/* 40 MHz channels; rtwn_getradiocaps() wants this for 80 MHz too. */
+	sc->sc_ht40 = 1;
+	ic->ic_htcaps |=
+	    IEEE80211_HTCAP_CHWIDTH40 |
+	    IEEE80211_HTCAP_SHORTGI40 |
+	    IEEE80211_HTCAP_DSSSCCK40;
+
+	/*
+	 * 802.11ac with 80 MHz channels. The frame size stays at the
+	 * smallest choice (3895 bytes), which is what the receive path
+	 * can take in one piece.
+	 */
+	ic->ic_flags_ext |= IEEE80211_FEXT_VHT;
+	ic->ic_vht_cap.vht_cap_info =
+	    IEEE80211_VHTCAP_MAX_MPDU_LENGTH_3895 |
+	    IEEE80211_VHTCAP_SHORT_GI_80 |
+	    IEEE80211_VHTCAP_HTC_VHT |
+	    _IEEE80211_SHIFTMASK(7,
+	      IEEE80211_VHTCAP_MAX_A_MPDU_LENGTH_EXPONENT_MASK);
+	rtwn_attach_vht_cap_info_mcs(sc);
 }
 
 /* Bring-up aid: log the descriptor of each frame sent, as the capture has it. */
@@ -327,7 +387,7 @@ r21cu_dump_tx_desc(struct rtwn_softc *sc, const void *desc)
 		return;
 	for (i = 0; i < sizeof(struct r21c_tx_desc); i++)
 		snprintf(hex + 2 * i, 3, "%02x", p[i]);
-	printf("rtw TX %s\n", hex);
+	printf("rtw TX %s @%lld\n", hex, (long long)(system_time() / 1000));
 }
 
 /*
@@ -359,7 +419,7 @@ r21cu_c2h_trace(const uint8_t *buf, int len)
 		hex[0] = 0;
 		for (i = 0; i < n; i++)
 			snprintf(hex + 2 * i, 3, "%02x", buf[pos + i]);
-		printf("rtw C2H %s\n", hex);
+		printf("rtw C2H %s @%lld\n", hex, (long long)(system_time() / 1000));
 	}
 	return (1);
 }
@@ -398,13 +458,16 @@ r21cu_check_frame(struct rtwn_softc *sc, struct mbuf *m)
 			    sc->sc_ic.ic_macaddr) &&
 			    (!probe || count++ < 60)) {
 				printf("rtw RX to us: fc %02x%02x, channel "
-				    "%d, %d dBm%s\n", wh->i_fc[0],
+				    "%d, rate 0x%02x, %d dBm%s @%lld\n", wh->i_fc[0],
 				    wh->i_fc[1], ieee80211_chan2ieee(
 				    &sc->sc_ic, sc->sc_ic.ic_curchan),
+				    (int)MS(le32toh(stat->rxdw3),
+				    R12A_RXDW3_RATE),
 				    r21c_get_rssi(sc,
 				    mtod(m, uint8_t *) + sizeof(*stat) +
 				    MS(rxdw0, R92C_RXDW0_SHIFT)),
-				    probe ? " (probe response)" : "");
+				    probe ? " (probe response)" : "",
+				    (long long)(system_time() / 1000));
 			}
 		}
 	}
@@ -545,8 +608,6 @@ r21cu_attach(struct rtwn_usb_softc *uc)
 
 	sc->ntxchains			= 1;
 	sc->nrxchains			= 1;
-
-	sc->sc_ht40			= 0;
 
 	r21cu_attach_private(sc);
 }
