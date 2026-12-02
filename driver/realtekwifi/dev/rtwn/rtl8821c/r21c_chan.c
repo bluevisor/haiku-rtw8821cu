@@ -218,6 +218,7 @@ r21c_set_chan(struct rtwn_softc *sc, struct ieee80211_channel *c)
 	static const uint16_t swing2setting[4] = { 0x200, 0x16a, 0x101, 0x0b6 };
 	struct r21c_softc *rs = R21C_SOFTC(sc);
 	const uint8_t chan = rtwn_chan2centieee(c);
+	uint8_t cch[R21C_BW_80 + 1] = { chan, 0, 0 };
 	uint8_t swing;
 
 	r21c_set_chan_bb(sc, chan);
@@ -237,4 +238,6 @@ r21c_set_chan(struct rtwn_softc *sc, struct ieee80211_channel *c)
 	rtwn_bb_setbits(sc, R21C_ACBBRXFIR, 0x30000000, 0x20000000);
 	rtwn_bb_setbits(sc, R21C_TXDFIR, 0, 0x80000000);
 	rtwn_bb_setbits(sc, R21C_CHFIR, 0x80000000, 0);
+
+	r21c_set_txpwr(sc, cch, R21C_BW_20);
 }

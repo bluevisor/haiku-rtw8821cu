@@ -310,6 +310,8 @@
 #define R21C_ENTXCCK			0x0a80
 #define R21C_ENRXCCA			0x0a84
 #define R21C_TXSCALE_A			0x0c1c
+/* Power index per rate, four rates to a register. */
+#define R21C_TXAGC_A			0x1d00
 #define R21C_TXDFIR			0x0c20
 #define R21C_RFECTL			0x0cb8
 

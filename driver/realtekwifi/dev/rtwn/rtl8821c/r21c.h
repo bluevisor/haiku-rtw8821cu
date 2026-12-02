@@ -13,6 +13,16 @@
 
 #include <dev/rtwn/rtl8812a/r12a_var.h>
 
+/* Channel widths, as the power tables index them. */
+#define R21C_BW_20		0
+#define R21C_BW_40		1
+#define R21C_BW_80		2
+
+/* 5 GHz channel groups the ROM calibration is stored by. */
+#define R21C_GROUPS_5G		14
+/* Rates with their own power: 4 CCK, 8 OFDM, MCS 0-7, VHT MCS 0-9. */
+#define R21C_TXPWR_NRATES	30
+
 /* Efuse: 512 physical bytes, 512-byte logical map. */
 #define R21C_EFUSE_MAX_LEN		512
 #define R21C_EFUSE_MAP_LEN		512
@@ -25,6 +35,8 @@
  * routines keep working for the parts it did not change, so its private
  * data starts with theirs.
  */
+#include <dev/rtwn/rtl8821c/r21c_rom.h>
+
 struct r21c_softc {
 	struct r12a_softc	rs12;		/* must be the first */
 
@@ -42,6 +54,8 @@ struct r21c_softc {
 	uint16_t		h2c_seq;
 	/* First page of the firmware command queue. */
 	uint16_t		rsvd_h2cq_addr;
+	/* Calibrated transmit power of the one antenna path. */
+	struct r21c_txpwr_idx	txpwr;
 };
 
 #define R21C_SOFTC(_sc)	((struct r21c_softc *)((_sc)->sc_priv))
@@ -66,6 +80,7 @@ int	r21c_coex_init(struct rtwn_softc *);
 
 /* r21c_chan.c */
 void	r21c_set_chan(struct rtwn_softc *, struct ieee80211_channel *);
+void	r21c_set_txpwr(struct rtwn_softc *, const uint8_t *, int);
 
 /* r21c_mac.c */
 int	r21c_mac_init(struct rtwn_softc *);

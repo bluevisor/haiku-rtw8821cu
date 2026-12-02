@@ -93,6 +93,19 @@ r21c_parse_rom(struct rtwn_softc *sc, uint8_t *buf)
 	rs12->bt_coex = 1;
 	rs12->bt_ant_num = 0;
 	sc->thermal_meter = rom->thermal_meter;
+	rs->txpwr = rom->txpwr[0];
+	/*
+	 * Boards with 2.4 GHz on the path shared with Bluetooth keep that
+	 * band's calibration in the second slot.
+	 */
+	if (rs->rfe_option == 2 || rs->rfe_option == 4) {
+		memcpy(rs->txpwr.cck_2g, rom->txpwr[1].cck_2g,
+		    sizeof(rs->txpwr.cck_2g));
+		memcpy(rs->txpwr.bw40_2g, rom->txpwr[1].bw40_2g,
+		    sizeof(rs->txpwr.bw40_2g));
+		memcpy(rs->txpwr.diff_2g, rom->txpwr[1].diff_2g,
+		    sizeof(rs->txpwr.diff_2g));
+	}
 
 	IEEE80211_ADDR_COPY(sc->sc_ic.ic_macaddr, rom->macaddr);
 
