@@ -393,10 +393,10 @@ r21cu_attach(struct rtwn_usb_softc *uc)
 	sc->sc_postattach		= r21cu_postattach;
 	sc->sc_detach_private		= r12a_detach_private;
 #ifndef RTWN_WITHOUT_UCODE
-	sc->sc_set_media_status		= r12a_set_media_status;
 	sc->sc_set_rsvd_page		= r88e_set_rsvd_page;
 	sc->sc_set_pwrmode		= r12a_set_pwrmode;
-	sc->sc_set_rssi			= rtwn_nop_softc;
+	sc->sc_set_media_status		= r21c_set_media_status;
+	sc->sc_set_rssi			= r21c_set_rssi;
 #else
 	sc->sc_set_media_status		= rtwn_nop_softc_int;
 #endif

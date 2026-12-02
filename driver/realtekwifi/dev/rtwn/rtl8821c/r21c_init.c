@@ -268,6 +268,9 @@ r21c_hw_init(struct rtwn_softc *sc)
 	/* Encryption engine on. */
 	rtwn_setbits_1(sc, R21C_CR + 1, 0, R21C_CR_HI_MAC_SEC_EN);
 
+	/* The firmware picks the rate of data frames (r21c_ra.c). */
+	sc->sc_ratectl = RTWN_RATECTL_FW;
+
 	return (0);
 }
 

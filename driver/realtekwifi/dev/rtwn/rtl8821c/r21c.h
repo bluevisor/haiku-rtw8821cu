@@ -95,6 +95,9 @@ void	r21c_get_rx_stats(struct rtwn_softc *, struct ieee80211_rx_stats *,
 	    const void *, const void *);
 int8_t	r21c_get_rssi(struct rtwn_softc *, void *);
 
+void	r21c_set_media_status(struct rtwn_softc *, int);
+void	r21c_set_rssi(struct rtwn_softc *);
+
 /* r21c_mac.c */
 int	r21c_mac_init(struct rtwn_softc *);
 
