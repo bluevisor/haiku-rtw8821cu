@@ -1,0 +1,117 @@
+diff --git a/src/apps/networkstatus/NetworkStatusView.cpp b/src/apps/networkstatus/NetworkStatusView.cpp
+index 9b825851..787aef42 100644
+--- a/src/apps/networkstatus/NetworkStatusView.cpp
++++ b/src/apps/networkstatus/NetworkStatusView.cpp
+@@ -410,6 +410,8 @@ NetworkStatusView::MouseDown(BPoint point)
+ 		uint32 networksCount = 0;
+ 		wireless_network* networks = NULL;
+ 		device.GetNetworks(networks, networksCount);
++		networksCount = WirelessNetworkMenuItem::MergeAccessPoints(networks,
++			networksCount, associated);
+ 		for (uint32 i = 0; i < networksCount; i++) {
+ 			const wireless_network& network = networks[i];
+ 			BMessage* message = new BMessage(kMsgJoinNetwork);
+diff --git a/src/apps/networkstatus/WirelessNetworkMenuItem.cpp b/src/apps/networkstatus/WirelessNetworkMenuItem.cpp
+index 940711db..7ca84530 100644
+--- a/src/apps/networkstatus/WirelessNetworkMenuItem.cpp
++++ b/src/apps/networkstatus/WirelessNetworkMenuItem.cpp
+@@ -114,3 +114,59 @@ WirelessNetworkMenuItem::CompareSignalStrength(const BMenuItem* a,
+ 
+ 	return bNetwork.signal_strength - aNetwork.signal_strength;
+ }
++
++
++// Networks weaker than this many dB above the noise floor are not listed:
++// they show up in a scan but are too weak to use.
++static const uint8 kMinSignalStrength = 6;
++
++
++/*!	Tidies up scan results for showing them in a menu, in place, and returns
++	the new count.
++	A network served by several access points comes back from the scan once
++	per access point. Those are collapsed into one entry per network (same
++	name and same security): the access point we are connected to if there
++	is one, the strongest otherwise.
++	Networks that are too weak to use, and hidden ones (they have no name to
++	show or to pick them by), are left out, unless we are connected to them.
++*/
++/*static*/ uint32
++WirelessNetworkMenuItem::MergeAccessPoints(wireless_network* networks,
++	uint32 count, const std::set<BNetworkAddress>& associated)
++{
++	uint32 merged = 0;
++
++	for (uint32 i = 0; i < count; i++) {
++		const wireless_network network = networks[i];
++		bool isOurs = associated.find(network.address) != associated.end();
++
++		if (!isOurs && (network.signal_strength < kMinSignalStrength
++				|| network.name[0] == '\0')) {
++			continue;
++		}
++
++		uint32 index = 0;
++		for (; index < merged; index++) {
++			if (strncmp(networks[index].name, network.name, 32) == 0
++				&& networks[index].authentication_mode
++					== network.authentication_mode) {
++				break;
++			}
++		}
++
++		if (index == merged) {
++			networks[merged++] = network;
++			continue;
++		}
++
++		wireless_network& kept = networks[index];
++		bool keptIsOurs = associated.find(kept.address) != associated.end();
++		if (keptIsOurs != isOurs) {
++			if (isOurs)
++				kept = network;
++		} else if (network.signal_strength > kept.signal_strength)
++			kept = network;
++	}
++
++	return merged;
++}
+diff --git a/src/apps/networkstatus/WirelessNetworkMenuItem.h b/src/apps/networkstatus/WirelessNetworkMenuItem.h
+index f0d0b719..7a74ca45 100644
+--- a/src/apps/networkstatus/WirelessNetworkMenuItem.h
++++ b/src/apps/networkstatus/WirelessNetworkMenuItem.h
+@@ -6,7 +6,10 @@
+ #define WIRELESS_NETWORK_MENU_ITEM_H
+ 
+ 
++#include <set>
++
+ #include <MenuItem.h>
++#include <NetworkAddress.h>
+ #include <NetworkDevice.h>
+ 
+ 
+@@ -23,6 +26,10 @@ public:
+ 
+ 	static	int					CompareSignalStrength(const BMenuItem* a,
+ 									const BMenuItem* b);
++	static	uint32				MergeAccessPoints(wireless_network* networks,
++									uint32 count,
++									const std::set<BNetworkAddress>&
++										associated);
+ 
+ protected:
+ 	virtual	void				DrawContent();
+diff --git a/src/preferences/network/InterfaceView.cpp b/src/preferences/network/InterfaceView.cpp
+index 5267f6d1..4a819c2e 100644
+--- a/src/preferences/network/InterfaceView.cpp
++++ b/src/preferences/network/InterfaceView.cpp
+@@ -293,6 +293,9 @@ InterfaceView::_Update(bool updateWirelessNetworks)
+ 
+ 		ArrayDeleter<wireless_network> networksDeleter(networks);
+ 
++		networksCount = WirelessNetworkMenuItem::MergeAccessPoints(networks,
++			networksCount, associated);
++
+ 		// go through menu items and remove networks that have dropped out
+ 		for (int32 index = 0; index < count; index++) {
+ 			WirelessNetworkMenuItem* networkItem =
