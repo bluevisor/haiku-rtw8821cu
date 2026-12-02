@@ -201,6 +201,11 @@ struct rtwn_softc {
 	int			sc_ant;
 
 	struct rtwn_tx_phystat	last_physt;
+
+	/* Last unicast management frame received, see rtwn_rx_mgt_retry(). */
+	uint8_t			sc_rx_mgt_ta[IEEE80211_ADDR_LEN];
+	uint16_t		sc_rx_mgt_seq;
+	int			sc_rx_mgt_valid;
 	uint8_t			thcal_temp;
 	int			cur_bcnq_id;
 

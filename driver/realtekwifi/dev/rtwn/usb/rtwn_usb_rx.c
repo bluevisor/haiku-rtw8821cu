@@ -384,8 +384,6 @@ rtwn_rx_frame(struct rtwn_softc *sc, struct mbuf *m)
 	return (rtwn_rx_common(sc, m, &stat));
 }
 
-extern int rtwn_test_only_chan;
-
 void
 rtwn_bulk_rx_callback(struct usb_xfer *xfer, usb_error_t error)
 {
@@ -439,13 +437,12 @@ tr_setup:
 
 			ni = m->m_pkthdr.PH_loc.ptr;
 			m->m_pkthdr.PH_loc.ptr = NULL;
-			if (rtwn_test_only_chan != 0 && m->m_len > 0 &&
-			    (mtod(m, uint8_t *)[0] &
+			if (m->m_len > 0 && (mtod(m, uint8_t *)[0] &
 			    IEEE80211_FC0_VERSION_MASK) != 0) {
 				/*
-				 * Marked by the test filter in if_rtwn_rx.c.
-				 * Dropped here: net80211 would log each one,
-				 * and that much logging stalls reception.
+				 * Marked in if_rtwn_rx.c (a duplicate, or
+				 * hidden by the test filter). Dropped here:
+				 * net80211 would log each one.
 				 */
 				if (ni != NULL)
 					ieee80211_free_node(ni);

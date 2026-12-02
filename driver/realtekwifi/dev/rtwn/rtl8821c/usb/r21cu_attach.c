@@ -75,6 +75,7 @@
 
 #include <dev/rtwn/rtl8812a/r12a.h>
 #include <dev/rtwn/rtl8812a/r12a_var.h>
+#include <dev/rtwn/rtl8812a/r12a_rx_desc.h>
 #include <dev/rtwn/rtl8812a/usb/r12au.h>
 #include <dev/rtwn/rtl8812a/usb/r12au_tx_desc.h>
 
@@ -338,6 +339,20 @@ r21cu_adj_devcaps(struct rtwn_softc *sc)
 {
 	struct ieee80211com *ic = &sc->sc_ic;
 
+#ifdef R21CU_JOIN_FLAG
+	/* Test aid: <R21CU_JOIN_FLAG>-nowide gives 20 MHz 802.11n only. */
+	{
+		int fd = open(R21CU_JOIN_FLAG "-nowide", 0);
+
+		if (fd >= 0) {
+			close(fd);
+			device_printf(sc->sc_dev,
+			    "test: no 40/80 MHz, no 802.11ac\n");
+			return;
+		}
+	}
+#endif
+
 	/* 40 MHz channels; rtwn_getradiocaps() wants this for 80 MHz too. */
 	sc->sc_ht40 = 1;
 	ic->ic_htcaps |=
@@ -372,7 +387,7 @@ r21cu_dump_tx_desc(struct rtwn_softc *sc, const void *desc)
 		return;
 	for (i = 0; i < sizeof(struct r21c_tx_desc); i++)
 		snprintf(hex + 2 * i, 3, "%02x", p[i]);
-	printf("rtw TX %s\n", hex);
+	printf("rtw TX %s @%lld\n", hex, (long long)(system_time() / 1000));
 }
 
 /*
@@ -404,7 +419,7 @@ r21cu_c2h_trace(const uint8_t *buf, int len)
 		hex[0] = 0;
 		for (i = 0; i < n; i++)
 			snprintf(hex + 2 * i, 3, "%02x", buf[pos + i]);
-		printf("rtw C2H %s\n", hex);
+		printf("rtw C2H %s @%lld\n", hex, (long long)(system_time() / 1000));
 	}
 	return (1);
 }
@@ -443,13 +458,16 @@ r21cu_check_frame(struct rtwn_softc *sc, struct mbuf *m)
 			    sc->sc_ic.ic_macaddr) &&
 			    (!probe || count++ < 60)) {
 				printf("rtw RX to us: fc %02x%02x, channel "
-				    "%d, %d dBm%s\n", wh->i_fc[0],
+				    "%d, rate 0x%02x, %d dBm%s @%lld\n", wh->i_fc[0],
 				    wh->i_fc[1], ieee80211_chan2ieee(
 				    &sc->sc_ic, sc->sc_ic.ic_curchan),
+				    (int)MS(le32toh(stat->rxdw3),
+				    R12A_RXDW3_RATE),
 				    r21c_get_rssi(sc,
 				    mtod(m, uint8_t *) + sizeof(*stat) +
 				    MS(rxdw0, R92C_RXDW0_SHIFT)),
-				    probe ? " (probe response)" : "");
+				    probe ? " (probe response)" : "",
+				    (long long)(system_time() / 1000));
 			}
 		}
 	}

@@ -303,6 +303,44 @@ rtwn_extend_rx_tsf(struct rtwn_softc *sc,
  */
 int rtwn_test_only_chan;
 
+/*
+ * Duplicate detection for unicast management frames; returns 1 for a
+ * duplicate.
+ *
+ * net80211 drops every retransmitted frame whose sequence number is not
+ * above the last one it recorded for the node (ieee80211_check_rxseq()).
+ * That comparison is not modulo 4096, and the recorded number can come from
+ * a frame of another access point (frames of unknown senders are accounted
+ * to the BSS node), so about every second retransmission is dropped although
+ * it is new. When the reply to an authentication or association request
+ * arrives only as a retransmission, the join then times out; on a busy
+ * 2.4 GHz channel that is most of the time. Linux drops a retransmission
+ * only if it repeats the previous sequence number, which is what is done
+ * here, and the retry bit is cleared on the frames that pass.
+ */
+static int
+rtwn_rx_mgt_retry(struct rtwn_softc *sc, struct ieee80211_frame *wh)
+{
+	uint16_t seq;
+	int dup;
+
+	if ((wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK) != IEEE80211_FC0_TYPE_MGT ||
+	    IEEE80211_IS_MULTICAST(wh->i_addr1))
+		return (0);
+
+	seq = le16dec(wh->i_seq);
+	dup = (wh->i_fc[1] & IEEE80211_FC1_RETRY) != 0 &&
+	    sc->sc_rx_mgt_valid && seq == sc->sc_rx_mgt_seq &&
+	    IEEE80211_ADDR_EQ(wh->i_addr2, sc->sc_rx_mgt_ta);
+
+	IEEE80211_ADDR_COPY(sc->sc_rx_mgt_ta, wh->i_addr2);
+	sc->sc_rx_mgt_seq = seq;
+	sc->sc_rx_mgt_valid = 1;
+	if (!dup)
+		wh->i_fc[1] &= ~IEEE80211_FC1_RETRY;
+	return (dup);
+}
+
 /* Returns 1 if the frame is to be hidden (see rtwn_test_only_chan). */
 static int
 rtwn_rx_chan_from_ies(struct ieee80211com *ic, struct ieee80211_rx_stats *rxs,
@@ -406,6 +444,12 @@ rtwn_rx_common(struct rtwn_softc *sc, struct mbuf *m, void *desc)
 			/* A mark for the bus code, which drops the frame. */
 			wh->i_fc[0] |= IEEE80211_FC0_VERSION_MASK;
 		}
+	}
+	if ((rxdw0 & RTWN_RXDW0_CRCERR) == 0 &&
+	    pktlen >= sizeof(struct ieee80211_frame) &&
+	    rtwn_rx_mgt_retry(sc, (struct ieee80211_frame *)wh)) {
+		/* A mark for the bus code, which drops the frame. */
+		wh->i_fc[0] |= IEEE80211_FC0_VERSION_MASK;
 	}
 	if (rxs.c_pktflags & IEEE80211_RX_F_AMPDU) {
 		/* Next MPDU will come without PHY info. */
