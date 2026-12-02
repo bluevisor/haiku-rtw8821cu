@@ -82,6 +82,19 @@ int	r21c_coex_init(struct rtwn_softc *);
 void	r21c_set_chan(struct rtwn_softc *, struct ieee80211_channel *);
 void	r21c_set_txpwr(struct rtwn_softc *, const uint8_t *, int);
 
+int	r21c_node_bw(const struct ieee80211_node *);
+uint8_t	r21c_node_raid(const struct ieee80211_node *);
+void	r21c_fill_tx_desc(struct rtwn_softc *, struct ieee80211_node *,
+	    struct mbuf *, void *, uint8_t, bool, int);
+void	r21c_fill_tx_desc_raw(struct rtwn_softc *, struct ieee80211_node *,
+	    struct mbuf *, void *, const struct ieee80211_bpf_params *);
+void	r21c_fill_tx_desc_null(struct rtwn_softc *, void *, int, int, int);
+uint8_t	r21c_tx_radiotap_flags(const void *);
+
+void	r21c_get_rx_stats(struct rtwn_softc *, struct ieee80211_rx_stats *,
+	    const void *, const void *);
+int8_t	r21c_get_rssi(struct rtwn_softc *, void *);
+
 /* r21c_mac.c */
 int	r21c_mac_init(struct rtwn_softc *);
 

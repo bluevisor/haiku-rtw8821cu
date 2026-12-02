@@ -71,6 +71,9 @@
 #include <dev/rtwn/rtl8192c/r92c.h>
 #include <dev/rtwn/rtl8188e/r88e.h>
 
+#include <dev/rtwn/rtl8192c/r92c_rx_desc.h>
+
+#include <dev/rtwn/rtl8812a/r12a.h>
 #include <dev/rtwn/rtl8812a/r12a_var.h>
 #include <dev/rtwn/rtl8812a/usb/r12au.h>
 #include <dev/rtwn/rtl8812a/usb/r12au_tx_desc.h>
@@ -275,12 +278,61 @@ r21cu_attach_private(struct rtwn_softc *sc)
 static void
 r21cu_adj_devcaps(struct rtwn_softc *sc)
 {
-	struct ieee80211com *ic = &sc->sc_ic;
+	/* 20 MHz only until r21c_set_chan() can do wider channels. */
+}
 
-	ic->ic_htcaps |=
-	    IEEE80211_HTCAP_CHWIDTH40 | /* 40 MHz channel width */
-	    IEEE80211_HTCAP_SHORTGI40 /* short GI in 40MHz */
-	    ;
+/* Bring-up aid: log the descriptor of each frame sent, as the capture has it. */
+static void
+r21cu_dump_tx_desc(struct rtwn_softc *sc, const void *desc)
+{
+	const uint8_t *p = desc;
+	char hex[2 * sizeof(struct r21c_tx_desc) + 1];
+	int i;
+
+	if (r21cu_trace < 1)
+		return;
+	for (i = 0; i < sizeof(struct r21c_tx_desc); i++)
+		snprintf(hex + 2 * i, 3, "%02x", p[i]);
+	printf("rtw TX %s\n", hex);
+}
+
+/*
+ * Bring-up aid: count probe responses addressed to this station. Access
+ * points only send them in answer to a probe request, so seeing some
+ * shows that frames from here go out on air.
+ */
+static int
+r21cu_check_frame(struct rtwn_softc *sc, struct mbuf *m)
+{
+	static int count;
+	const struct r92c_rx_stat *stat;
+	const struct ieee80211_frame *wh;
+	uint32_t rxdw0;
+	int off;
+
+	if (r21cu_trace >= 1 && m->m_len >= sizeof(*stat)) {
+		stat = mtod(m, const struct r92c_rx_stat *);
+		rxdw0 = le32toh(stat->rxdw0);
+		off = sizeof(*stat) + MS(rxdw0, R92C_RXDW0_INFOSZ) * 8 +
+		    MS(rxdw0, R92C_RXDW0_SHIFT);
+		if (m->m_len >= off + sizeof(*wh)) {
+			wh = (const struct ieee80211_frame *)
+			    (mtod(m, const uint8_t *) + off);
+			if ((wh->i_fc[0] & (IEEE80211_FC0_TYPE_MASK |
+			    IEEE80211_FC0_SUBTYPE_MASK)) ==
+			    (IEEE80211_FC0_TYPE_MGT |
+			    IEEE80211_FC0_SUBTYPE_PROBE_RESP) &&
+			    IEEE80211_ADDR_EQ(wh->i_addr1,
+			    sc->sc_ic.ic_macaddr) &&
+			    (count++ < 5 || count % 20 == 0)) {
+				printf("rtw RX probe response to us, %d so "
+				    "far, %d dBm\n", count, r21c_get_rssi(sc,
+				    mtod(m, uint8_t *) + sizeof(*stat) +
+				    MS(rxdw0, R92C_RXDW0_SHIFT)));
+			}
+		}
+	}
+	return (r12a_check_frame_checksum(sc, m));
 }
 
 void
@@ -304,20 +356,20 @@ r21cu_attach(struct rtwn_usb_softc *uc)
 	sc->sc_flags			= RTWN_FLAG_EXT_HDR;
 
 	sc->sc_set_chan			= r21c_set_chan;
-	sc->sc_fill_tx_desc		= r12a_fill_tx_desc;
-	sc->sc_fill_tx_desc_raw		= r12a_fill_tx_desc_raw;
-	sc->sc_fill_tx_desc_null	= r12a_fill_tx_desc_null;
-	sc->sc_dump_tx_desc		= r12au_dump_tx_desc;
-	sc->sc_tx_radiotap_flags	= r12a_tx_radiotap_flags;
+	sc->sc_fill_tx_desc		= r21c_fill_tx_desc;
+	sc->sc_fill_tx_desc_raw		= r21c_fill_tx_desc_raw;
+	sc->sc_fill_tx_desc_null	= r21c_fill_tx_desc_null;
+	sc->sc_dump_tx_desc		= r21cu_dump_tx_desc;
+	sc->sc_tx_radiotap_flags	= r21c_tx_radiotap_flags;
 	sc->sc_rx_radiotap_flags	= r12a_rx_radiotap_flags;
-	sc->sc_get_rx_stats		= r12a_get_rx_stats;
-	sc->sc_get_rssi_cck		= r21a_get_rssi_cck;
-	sc->sc_get_rssi_ofdm		= r88e_get_rssi_ofdm;
+	sc->sc_get_rx_stats		= r21c_get_rx_stats;
+	sc->sc_get_rssi_cck		= r21c_get_rssi;
+	sc->sc_get_rssi_ofdm		= r21c_get_rssi;
 	sc->sc_classify_intr		= r12au_classify_intr;
 	sc->sc_handle_tx_report		= rtwn_nop_softc_uint8_int;
 	sc->sc_handle_tx_report2	= rtwn_nop_softc_uint8_int;
 	sc->sc_handle_c2h_report	= rtwn_nop_softc_uint8_int;
-	sc->sc_check_frame		= r12a_check_frame_checksum;
+	sc->sc_check_frame		= r21cu_check_frame;
 	sc->sc_rf_read			= r21c_rf_read;
 	sc->sc_rf_write			= r21c_rf_write;
 	sc->sc_check_condition		= r21a_check_condition;
@@ -412,7 +464,7 @@ r21cu_attach(struct rtwn_usb_softc *uc)
 	sc->ntxchains			= 1;
 	sc->nrxchains			= 1;
 
-	sc->sc_ht40			= 1;
+	sc->sc_ht40			= 0;
 
 	r21cu_attach_private(sc);
 }
