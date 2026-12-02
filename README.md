@@ -22,6 +22,8 @@ Works:
   down, 24 Mbit/s up (20 MHz: 27 down, 13 up)
 - 2.4 GHz at 20 MHz: about 15 Mbit/s down
 - Leaving one network and joining another
+- IQ calibration by the firmware before each authentication, as in Linux
+  (no measurable speed change at -70 dBm, where the signal is the limit)
 
 Not done yet:
 
@@ -33,9 +35,8 @@ Not done yet:
   rarely answer on 2.4 GHz, to Linux as well), so the forced test joins
   say little. The chip's registers on channel 1 equal those of the Linux
   driver; to be checked on a network without band steering.
-- No IQ calibration yet (Linux runs it before every authentication).
 - Hardware encryption
-- IQ calibration and thermal power tracking
+- Thermal power tracking, and recalibration when the chip warms up
 - Bluetooth coexistence beyond the antenna setup
 - Boards with other RFE types are untested
 

@@ -305,6 +305,13 @@
 #define R21C_ADCCLK			0x08ac
 #define R21C_ADC160			0x08c4
 #define R21C_RXSB			0x0a00
+
+/* IQ calibration: result register, and the RF register with the done mark. */
+#define R21C_IQKFAILMSK			0x1bf0
+#define R21C_IQKFAILMSK_FAIL		0x000000ff
+#define R21C_IQKFAILMSK_RELOAD		0x00010000
+#define R21C_RF_DTXLOK			0x08
+#define R21C_RF_DTXLOK_DONE		0xabcde
 #define R21C_CHFIR			0x08f0
 #define R21C_ACBB0			0x0948
 #define R21C_ACBBRXFIR			0x094c
