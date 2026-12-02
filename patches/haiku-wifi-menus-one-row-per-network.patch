@@ -21,8 +21,8 @@ index 940711db..7ca84530 100644
  }
 +
 +
-+// Networks weaker than this many dB above the noise floor are not listed:
-+// they show up in a scan but are too weak to use.
++// Networks weaker than this, on the 0 to 100 scale the menu draws, are not
++// listed: they show up in a scan but are too weak to use.
 +static const uint8 kMinSignalStrength = 6;
 +
 +

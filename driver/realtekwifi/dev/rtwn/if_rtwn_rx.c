@@ -491,7 +491,11 @@ rtwn_rx_common(struct rtwn_softc *sc, struct mbuf *m, void *desc)
 
 	rxs.r_flags |= IEEE80211_R_NF | IEEE80211_R_RSSI;
 	rxs.c_nf = RTWN_NOISE_FLOOR;
-	rxs.c_rssi = rssi - rxs.c_nf;
+	/*
+	 * net80211 counts signal strength in half dB above the noise floor
+	 * (ifconfig halves it; Haiku's menus draw it as 0 to 100).
+	 */
+	rxs.c_rssi = imin(2 * (rssi - rxs.c_nf), INT8_MAX);
 	(void) ieee80211_add_rx_params(m, &rxs);
 
 	if (ieee80211_radiotap_active(ic)) {

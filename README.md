@@ -19,11 +19,17 @@ Works:
 - WPA2 networks (encryption in software)
 - 802.11ac on 5 GHz, 802.11n on 2.4 GHz, one spatial stream
 - 20 and 40 MHz channels. On a 40 MHz 5 GHz channel: about 45 Mbit/s
-  down, 24 Mbit/s up (20 MHz: 27 down, 13 up)
+  down, 24 Mbit/s up, measured before the last fixes. On a 20 MHz one at
+  -70 dBm: 28 to 30 down, 46 up; the Linux driver on the same adapter,
+  access point and night: 30 down, 58 up, at the same signal level and
+  the same rate from the access point (VHT MCS 4)
 - 2.4 GHz at 20 MHz: about 15 Mbit/s down
 - Leaving one network and joining another
 - IQ calibration by the firmware before each authentication, as in Linux
   (no measurable speed change at -70 dBm, where the signal is the limit)
+- Signal strength in the unit Haiku expects (half dB above the noise
+  floor): `ifconfig list` shows dB above -95 dBm, the menus fill their
+  bars. rtwn hands over whole dB, so every network read half as strong
 
 Not done yet:
 
