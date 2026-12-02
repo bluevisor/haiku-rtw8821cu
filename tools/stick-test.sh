@@ -35,8 +35,17 @@ touch /var/shared_memory/rtw8821cu-test
 rm -f /var/shared_memory/rtw8821cu-join
 [ \"$JOIN\" = join ] && touch /var/shared_memory/rtw8821cu-join
 # A supplicant left from an earlier join keeps talking to the old interface.
-W=\$(ps | awk '/wpa_supplicant/ {print \$(NF-3)}')
+W=\$(roster | awk 'tolower(\$0) ~ /wpa_supplicant/ {print \$1}')
 [ -n \"\$W\" ] && kill \$W
+# Connections still open over Wi-Fi (also ones just closed, for a while)
+# keep the old interface alive past the reload: wait for them to go.
+A=\$(ifconfig \$I 2>/dev/null | awk '/inet addr/ {print \$3}' | tr -d ,)
+if [ -n \"\$A\" ] && [ \"\$A\" != -- ]; then
+	for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do
+		netstat -n 2>/dev/null | grep -q -F \"[\$A]\" || break
+		sleep 5
+	done
+fi
 ifconfig \$I down 2>/dev/null
 rm -f \$D/dev/net/realtekwifi8821c
 sleep 2
@@ -48,7 +57,15 @@ ln -s ../../bin/realtekwifi8821c \$D/dev/net/realtekwifi8821c
 sleep 4
 # Haiku keeps a removed interface as busy while any program still has a
 # connection open over it, and then refuses to create it again.
-ifconfig \$I >/dev/null 2>&1 || ifconfig \$I up 2>/dev/null || echo INTERFACE-STUCK
+# An interface brought up by hand gets no address until auto-config is asked for.
+if ! ifconfig \$I >/dev/null 2>&1; then
+	U=0
+	for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+		ifconfig \$I up 2>/dev/null && { U=1; break; }
+		sleep 10
+	done
+	if [ \$U = 1 ]; then ifconfig \$I auto-config 2>/dev/null; else echo INTERFACE-STUCK; fi
+fi
 [ \"$JOIN\" = join ] || ifconfig \$I scan >/dev/null 2>&1
 sleep $SECS
 cat /var/log/syslog.1 /var/log/syslog | grep -a -v 'sdhci\|mmc_bus\|^AUTH' | awk '/MARK-RESTART/{f=1} f'

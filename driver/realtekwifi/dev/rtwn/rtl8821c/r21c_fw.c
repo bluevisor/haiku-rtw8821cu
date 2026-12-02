@@ -437,7 +437,10 @@ fail:
 #define R21C_H2C_PKT_SIZE		32
 #define R21C_H2C_PKT_HDR_SIZE		8
 #define R21C_H2C_PKT_GENERAL_INFO	0x0d
+#define R21C_H2C_PKT_IQK			0x0e
 #define R21C_H2C_PKT_PHYDM_INFO		0x11
+
+#define R21C_IQK_POLLS			100
 
 static int
 r21c_fw_send_h2c_pkt(struct rtwn_softc *sc, uint8_t sub_id, uint8_t arglen,
@@ -482,6 +485,47 @@ r21c_fw_send_info(struct rtwn_softc *sc)
 	return (r21c_fw_send_h2c_pkt(sc, R21C_H2C_PKT_PHYDM_INFO, 8,
 	    rs->rfe_option | 4 << 8 | (uint32_t)rs->cut << 16 |
 	    1 << 24 | 1 << 28, 0));
+}
+
+extern int r21cu_trace;
+
+/*
+ * IQ calibration. The firmware does the work (it sends test tones through
+ * the loopback path and writes the correction into the baseband); the driver
+ * starts it and waits for the "done" mark in an RF register.
+ * rtw88: rtw8821c_do_iqk(), rtw_fw_do_iqk().
+ */
+void
+r21c_iq_calib(struct rtwn_softc *sc)
+{
+	uint32_t arg, mask;
+	int error, polls;
+
+	/* Bit 1: do it in short pieces, for use while associated. */
+	arg = sc->vaps_running > 0 ? 0x2 : 0;
+	error = r21c_fw_send_h2c_pkt(sc, R21C_H2C_PKT_IQK, 1, arg, 0);
+	if (error != 0) {
+		device_printf(sc->sc_dev,
+		    "could not start IQ calibration, error %d\n", error);
+		return;
+	}
+
+	/* Linux waits up to 6 s; it takes about 0.15 s. */
+	for (polls = 0; polls < R21C_IQK_POLLS; polls++) {
+		if (r21c_rf_read(sc, 0, R21C_RF_DTXLOK) == R21C_RF_DTXLOK_DONE)
+			break;
+		rtwn_delay(sc, 20000);
+	}
+	r21c_rf_write(sc, 0, R21C_RF_DTXLOK, 0);
+
+	mask = rtwn_bb_read(sc, R21C_IQKFAILMSK);
+	if (polls == R21C_IQK_POLLS || (mask & R21C_IQKFAILMSK_FAIL) != 0) {
+		device_printf(sc->sc_dev, "IQ calibration %s, status 0x%08x\n",
+		    polls == R21C_IQK_POLLS ? "timed out" : "failed", mask);
+	} else if (r21cu_trace >= 1) {
+		printf("rtw IQK done after %d polls, status 0x%08x\n",
+		    polls, mask);
+	}
 }
 
 int

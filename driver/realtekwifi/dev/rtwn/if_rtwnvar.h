@@ -206,6 +206,9 @@ struct rtwn_softc {
 	uint8_t			sc_rx_mgt_ta[IEEE80211_ADDR_LEN];
 	uint16_t		sc_rx_mgt_seq;
 	int			sc_rx_mgt_valid;
+
+	/* Run the IQ calibration before each authentication (RTL8821C). */
+	int			sc_iq_calib_at_join;
 	uint8_t			thcal_temp;
 	int			cur_bcnq_id;
 

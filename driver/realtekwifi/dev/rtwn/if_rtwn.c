@@ -1259,6 +1259,12 @@ rtwn_newstate(struct ieee80211vap *vap, enum ieee80211_state nstate, int arg)
 		 * the Linux driver for the RTL8821C does.
 		 */
 		rtwn_set_bssid(sc, vap->iv_bss->ni_bssid, uvp->id);
+		/*
+		 * The channel is the one of the BSS now and stays; calibrate
+		 * for it. rtw88: rtw_chip_prepare_tx().
+		 */
+		if (sc->sc_iq_calib_at_join)
+			rtwn_iq_calib(sc);
 		break;
 	case IEEE80211_S_RUN:
 		error = rtwn_run(sc, vap);

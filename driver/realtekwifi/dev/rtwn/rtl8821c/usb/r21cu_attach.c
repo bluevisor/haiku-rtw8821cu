@@ -531,7 +531,12 @@ r21cu_attach(struct rtwn_usb_softc *uc)
 	sc->sc_llt_init			= rtwn_nop_int_softc;
 	sc->sc_set_page_size 		= rtwn_nop_int_softc;
 	sc->sc_lc_calib			= rtwn_nop_softc;
+#ifndef RTWN_WITHOUT_UCODE
+	sc->sc_iq_calib			= r21c_iq_calib;
+	sc->sc_iq_calib_at_join		= 1;
+#else
 	sc->sc_iq_calib			= rtwn_nop_softc;
+#endif
 	sc->sc_read_chipid_vendor	= r21c_read_chipid_vendor;
 	sc->sc_adj_devcaps		= r21cu_adj_devcaps;
 	sc->sc_vap_preattach		= r21cu_vap_preattach;

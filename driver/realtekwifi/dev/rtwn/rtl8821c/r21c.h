@@ -82,6 +82,7 @@ void	r21c_efuse_postread(struct rtwn_softc *);
 #ifndef RTWN_WITHOUT_UCODE
 int	r21c_fw_load(struct rtwn_softc *);
 int	r21c_fw_send_info(struct rtwn_softc *);
+void	r21c_iq_calib(struct rtwn_softc *);
 int	r21c_ltecoex_read(struct rtwn_softc *, uint16_t, uint32_t *);
 int	r21c_ltecoex_write(struct rtwn_softc *, uint16_t, uint32_t);
 #endif
