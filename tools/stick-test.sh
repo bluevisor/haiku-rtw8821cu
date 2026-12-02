@@ -28,6 +28,9 @@ I=/dev/net/realtekwifi/0
 touch /var/shared_memory/rtw8821cu-test
 rm -f /var/shared_memory/rtw8821cu-join
 [ \"$JOIN\" = join ] && touch /var/shared_memory/rtw8821cu-join
+# A supplicant left from an earlier join keeps talking to the old interface.
+W=\$(ps | awk '/wpa_supplicant/ {print \$(NF-3)}')
+[ -n \"\$W\" ] && kill \$W
 ifconfig \$I down 2>/dev/null
 rm -f \$D/dev/net/realtekwifi8821c
 sleep 2
@@ -39,6 +42,6 @@ ln -s ../../bin/realtekwifi8821c \$D/dev/net/realtekwifi8821c
 sleep 4
 [ \"$JOIN\" = join ] || ifconfig \$I scan >/dev/null 2>&1
 sleep $SECS
-cat /var/log/syslog.1 /var/log/syslog | grep -a -v 'sdhci\|mmc_bus\|AUTH' | awk '/MARK-RESTART/{f=1} f'
+cat /var/log/syslog.1 /var/log/syslog | grep -a -v 'sdhci\|mmc_bus\|^AUTH' | awk '/MARK-RESTART/{f=1} f'
 " </dev/null > "$OUT"
 echo "$(grep -c 'rtw W' "$OUT") register writes logged in $OUT"

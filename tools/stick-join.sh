@@ -36,7 +36,7 @@ sleep $SECS
 echo ==== status
 ifconfig $I 2>&1
 echo ==== syslog
-cat /var/log/syslog.1 /var/log/syslog | grep -a -v 'sdhci\|mmc_bus\|AUTH' | awk '/MARK-JOIN/{f=1} f'
+cat /var/log/syslog.1 /var/log/syslog | grep -a -v 'sdhci\|mmc_bus\|^AUTH' | awk '/MARK-JOIN/{f=1} f'
 " | SSID="$SSID" python3 -c '
 import os, sys
 data = sys.stdin.buffer.read().replace(os.environ["SSID"].encode(), b"<SSID>")

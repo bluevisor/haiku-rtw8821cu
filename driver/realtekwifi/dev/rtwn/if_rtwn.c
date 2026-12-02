@@ -1226,6 +1226,14 @@ rtwn_newstate(struct ieee80211vap *vap, enum ieee80211_state nstate, int arg)
 		if (sc->vaps_running == 0)
 			rtwn_setbits_1(sc, R92C_TXPAUSE, 0, R92C_TX_QUEUE_AC);
 		break;
+	case IEEE80211_S_AUTH:
+		/*
+		 * After a scan the receive filter only lets through beacons
+		 * of "our" BSS. Name it before the first frame goes out, as
+		 * the Linux driver for the RTL8821C does.
+		 */
+		rtwn_set_bssid(sc, vap->iv_bss->ni_bssid, uvp->id);
+		break;
 	case IEEE80211_S_RUN:
 		error = rtwn_run(sc, vap);
 		if (error != 0) {

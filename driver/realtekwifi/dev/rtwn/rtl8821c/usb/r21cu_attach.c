@@ -335,6 +335,41 @@ r21cu_dump_tx_desc(struct rtwn_softc *sc, const void *desc)
  * points only send them in answer to a probe request, so seeing some
  * shows that frames from here go out on air.
  */
+#define R21CU_RXDW2_C2H	0x10000000
+
+/* Bring-up: show what the firmware reports (Tx reports among them). */
+static int
+r21cu_c2h_trace(const uint8_t *buf, int len)
+{
+	const struct r92c_rx_stat *stat = (const struct r92c_rx_stat *)buf;
+	uint32_t rxdw0;
+	char hex[2 * 16 + 1];
+	int i, n, pos;
+
+	if (len < sizeof(*stat) ||
+	    !(le32toh(stat->rxdw2) & R21CU_RXDW2_C2H))
+		return (0);
+	if (r21cu_trace >= 1) {
+		rxdw0 = le32toh(stat->rxdw0);
+		pos = sizeof(*stat) + MS(rxdw0, R92C_RXDW0_INFOSZ) * 8 +
+		    MS(rxdw0, R92C_RXDW0_SHIFT);
+		n = len - pos;
+		if (n > 16)
+			n = 16;
+		hex[0] = 0;
+		for (i = 0; i < n; i++)
+			snprintf(hex + 2 * i, 3, "%02x", buf[pos + i]);
+		printf("rtw C2H %s\n", hex);
+	}
+	return (1);
+}
+
+static int
+r21cu_classify_intr(struct rtwn_softc *sc, void *buf, int len)
+{
+	return (r21cu_c2h_trace(buf, len) ? RTWN_RX_OTHER : RTWN_RX_DATA);
+}
+
 static int
 r21cu_check_frame(struct rtwn_softc *sc, struct mbuf *m)
 {
@@ -349,20 +384,27 @@ r21cu_check_frame(struct rtwn_softc *sc, struct mbuf *m)
 		rxdw0 = le32toh(stat->rxdw0);
 		off = sizeof(*stat) + MS(rxdw0, R92C_RXDW0_INFOSZ) * 8 +
 		    MS(rxdw0, R92C_RXDW0_SHIFT);
-		if (m->m_len >= off + sizeof(*wh)) {
+		if (m->m_len >= off + 10) {	/* up to address 1 */
 			wh = (const struct ieee80211_frame *)
 			    (mtod(m, const uint8_t *) + off);
-			if ((wh->i_fc[0] & (IEEE80211_FC0_TYPE_MASK |
+			int probe = (wh->i_fc[0] &
+			    (IEEE80211_FC0_TYPE_MASK |
 			    IEEE80211_FC0_SUBTYPE_MASK)) ==
 			    (IEEE80211_FC0_TYPE_MGT |
-			    IEEE80211_FC0_SUBTYPE_PROBE_RESP) &&
-			    IEEE80211_ADDR_EQ(wh->i_addr1,
+			    IEEE80211_FC0_SUBTYPE_PROBE_RESP);
+
+			/* Everything sent to this station, probe responses thinned. */
+			if (IEEE80211_ADDR_EQ(wh->i_addr1,
 			    sc->sc_ic.ic_macaddr) &&
-			    (count++ < 5 || count % 20 == 0)) {
-				printf("rtw RX probe response to us, %d so "
-				    "far, %d dBm\n", count, r21c_get_rssi(sc,
+			    (!probe || count++ < 60)) {
+				printf("rtw RX to us: fc %02x%02x, channel "
+				    "%d, %d dBm%s\n", wh->i_fc[0],
+				    wh->i_fc[1], ieee80211_chan2ieee(
+				    &sc->sc_ic, sc->sc_ic.ic_curchan),
+				    r21c_get_rssi(sc,
 				    mtod(m, uint8_t *) + sizeof(*stat) +
-				    MS(rxdw0, R92C_RXDW0_SHIFT)));
+				    MS(rxdw0, R92C_RXDW0_SHIFT)),
+				    probe ? " (probe response)" : "");
 			}
 		}
 	}
@@ -405,7 +447,7 @@ r21cu_attach(struct rtwn_usb_softc *uc)
 	sc->sc_get_rx_stats		= r21c_get_rx_stats;
 	sc->sc_get_rssi_cck		= r21c_get_rssi;
 	sc->sc_get_rssi_ofdm		= r21c_get_rssi;
-	sc->sc_classify_intr		= r12au_classify_intr;
+	sc->sc_classify_intr		= r21cu_classify_intr;
 	sc->sc_handle_tx_report		= rtwn_nop_softc_uint8_int;
 	sc->sc_handle_tx_report2	= rtwn_nop_softc_uint8_int;
 	sc->sc_handle_c2h_report	= rtwn_nop_softc_uint8_int;
@@ -462,9 +504,17 @@ r21cu_attach(struct rtwn_usb_softc *uc)
 	sc->chan_list_5ghz[0]		= r12a_chan_5ghz_0;
 	sc->chan_list_5ghz[1]		= r12a_chan_5ghz_1;
 	sc->chan_list_5ghz[2]		= r12a_chan_5ghz_2;
+	/*
+	 * 5 GHz is off for now. Scanning works there, but access points do
+	 * not acknowledge unicast frames (the chip reports "retry limit"
+	 * for every one; seen on two access points), so nothing can
+	 * connect. 2.4 GHz connects fine.
+	 */
+#ifdef R21CU_5GHZ
 	sc->chan_num_5ghz[0]		= nitems(r12a_chan_5ghz_0);
 	sc->chan_num_5ghz[1]		= nitems(r12a_chan_5ghz_1);
 	sc->chan_num_5ghz[2]		= nitems(r12a_chan_5ghz_2);
+#endif
 
 	sc->mac_prog			= NULL;
 	sc->mac_size			= 0;

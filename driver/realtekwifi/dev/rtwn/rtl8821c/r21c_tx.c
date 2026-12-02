@@ -272,6 +272,8 @@ r21c_fill_tx_desc(struct rtwn_softc *sc, struct ieee80211_node *ni,
 	r21c_tx_seq(txd, ni, m, hasqos, tid, uvp->id);
 }
 
+extern int r21cu_trace;
+
 void
 r21c_fill_tx_desc_raw(struct rtwn_softc *sc, struct ieee80211_node *ni,
     struct mbuf *m, void *buf, const struct ieee80211_bpf_params *params)
@@ -295,6 +297,11 @@ r21c_fill_tx_desc_raw(struct rtwn_softc *sc, struct ieee80211_node *ni,
 	txd->txdw1 |= htole32(SM(R21C_TXDW1_MACID, RTWN_MACID_BC));
 	txd->txdw1 |= htole32(SM(R21C_TXDW1_QSEL, R21C_TXDW1_QSEL_MGNT));
 	r21c_tx_fixed_rate(txd, rate2ridx(params->ibp_rate0));
+	/* Bring-up: ask the chip whether the frame was acknowledged. */
+	if (r21cu_trace >= 1 && !IEEE80211_IS_MULTICAST(wh->i_addr1)) {
+		txd->txdw2 |= htole32(R21C_TXDW2_SPE_RPT);
+		txd->txdw6 |= htole32(0x004);	/* report tag */
+	}
 	r21c_tx_seq(txd, ni, m, IEEE80211_QOS_HAS_SEQ(wh), 0, uvp->id);
 }
 
