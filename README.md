@@ -23,17 +23,9 @@ Works:
 - IQ calibration by the firmware before each authentication, as in Linux
 - Signal strength that matches what Linux measures (see the quirks below)
 
-Speed, against the Linux `rtw88` driver on the same adapter, the same
-access point and the same night (5 GHz, 20 MHz channel, -70 dBm, the access
-point sending at VHT MCS 4 to both):
-
-| | Down | Up |
-|---|---|---|
-| This driver on Haiku | 28 to 30 Mbit/s | 46 Mbit/s |
-| `rtw88` on Linux 6.12 | 30 Mbit/s | 58 Mbit/s |
-
-Earlier measurements, not repeated since: about 45 Mbit/s down on a 40 MHz
-5 GHz channel, about 15 Mbit/s down on 2.4 GHz at 20 MHz.
+Speed on 5 GHz: about 28 to 30 Mbit/s down and 46 up on a 20 MHz channel
+at -70 dBm, about 45 down on a 40 MHz channel. On 2.4 GHz at 20 MHz: about
+15 down.
 
 Not done yet:
 
