@@ -231,6 +231,40 @@ r21cu_temp_read(struct rtwn_softc *sc)
 	return (0);
 }
 
+/*
+ * Bring-up safety, second part. net80211 joins the best open network on
+ * its own when none is configured, which is not wanted on whatever
+ * network happens to be near a test bench. While this define is set the
+ * interface only scans; it joins a network only if the file exists when
+ * the interface is created. Remove together with R21CU_BRINGUP_FLAG.
+ */
+#define R21CU_JOIN_FLAG		"/var/shared_memory/rtw8821cu-join"
+
+#ifdef R21CU_JOIN_FLAG
+extern int	open(const char *, int, ...);
+extern int	close(int);
+#endif
+
+static void
+r21cu_vap_preattach(struct rtwn_softc *sc, struct ieee80211vap *vap)
+{
+	r12a_vap_preattach(sc, vap);
+
+#ifdef R21CU_JOIN_FLAG
+	{
+		int fd = open(R21CU_JOIN_FLAG, 0);
+
+		if (fd < 0) {
+			vap->iv_roaming = IEEE80211_ROAMING_MANUAL;
+			device_printf(sc->sc_dev,
+			    "scan only: will not join a network (no %s)\n",
+			    R21CU_JOIN_FLAG);
+		} else
+			close(fd);
+	}
+#endif
+}
+
 static void
 r21cu_postattach(struct rtwn_softc *sc)
 {
@@ -340,6 +374,12 @@ r21cu_attach(struct rtwn_usb_softc *uc)
 {
 	struct rtwn_softc *sc		= &uc->uc_sc;
 
+	/*
+	 * Encryption in software for now: the Tx descriptor does not name a
+	 * cipher yet and the key table has not been checked on this chip.
+	 */
+	sc->sc_hwcrypto			= RTWN_CRYPTO_SW;
+
 	/* USB part. */
 	uc->uc_align_rx			= r12au_align_rx;
 	uc->tx_agg_desc_num		= 3;
@@ -389,7 +429,7 @@ r21cu_attach(struct rtwn_usb_softc *uc)
 	sc->sc_iq_calib			= rtwn_nop_softc;
 	sc->sc_read_chipid_vendor	= r21c_read_chipid_vendor;
 	sc->sc_adj_devcaps		= r21cu_adj_devcaps;
-	sc->sc_vap_preattach		= r12a_vap_preattach;
+	sc->sc_vap_preattach		= r21cu_vap_preattach;
 	sc->sc_postattach		= r21cu_postattach;
 	sc->sc_detach_private		= r12a_detach_private;
 #ifndef RTWN_WITHOUT_UCODE

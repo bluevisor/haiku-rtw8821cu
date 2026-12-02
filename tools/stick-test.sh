@@ -2,7 +2,11 @@
 # Load the driver just built on the dev VM into the running Haiku stick and
 # save the syslog of its start-up and first scan.
 #
-# Usage: tools/stick-test.sh <log file> [seconds to record, default 12]
+# Usage: tools/stick-test.sh <log file> [seconds to record, default 12] [join]
+#
+# Without "join" the driver only scans (it refuses to join any network).
+# With it, Haiku may join: on its own an open network, or the one a
+# later "ifconfig ... join" names. Use that only on a network you may use.
 #
 # Haiku probes a driver when its binary appears, so the old one is removed
 # first. The stick's syslog only holds about a minute (another driver floods
@@ -10,6 +14,7 @@
 set -e
 OUT=${1:?log file}
 SECS=${2:-12}
+JOIN=${3:-}
 VMBIN=src/haiku-wifi/haiku/generated.x86_64/objects/haiku/x86_64/release/add-ons/kernel/drivers/network/wlan/realtekwifi/realtekwifi
 TMP=$(mktemp)
 trap 'rm -f "$TMP"' EXIT
@@ -21,6 +26,8 @@ ssh -o ConnectTimeout=8 haiku-stick "
 D=/boot/system/non-packaged/add-ons/kernel/drivers
 I=/dev/net/realtekwifi/0
 touch /var/shared_memory/rtw8821cu-test
+rm -f /var/shared_memory/rtw8821cu-join
+[ \"$JOIN\" = join ] && touch /var/shared_memory/rtw8821cu-join
 ifconfig \$I down 2>/dev/null
 rm -f \$D/dev/net/realtekwifi8821c
 sleep 2
@@ -29,6 +36,8 @@ sleep 2
 logger MARK-RESTART
 cp /tmp/rtw.new \$D/bin/realtekwifi8821c
 ln -s ../../bin/realtekwifi8821c \$D/dev/net/realtekwifi8821c
+sleep 4
+[ \"$JOIN\" = join ] || ifconfig \$I scan >/dev/null 2>&1
 sleep $SECS
 cat /var/log/syslog.1 /var/log/syslog | grep -a -v 'sdhci\|mmc_bus\|AUTH' | awk '/MARK-RESTART/{f=1} f'
 " </dev/null > "$OUT"
