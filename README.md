@@ -73,8 +73,9 @@ The driver still has its bring-up guards:
 
 ## Haiku quirks found on the way
 
-The patch stack fixes the first four in Haiku itself; the stand-alone
-driver works around the first two.
+The patch stack fixes all of these in Haiku itself except the sixth (the
+busy interface), which is still open; the stand-alone driver works
+around the first two.
 
 - `wpa_supplicant` reads the interface's media word and writes it back.
   Haiku answers that read with the active media, so the write pins the
@@ -104,9 +105,21 @@ driver works around the first two.
   keeps the removed interface around as "busy" and refuses to create it
   again: `ifconfig ... up` fails with "General system error" after a
   driver reload.
-- After many driver reloads in one boot (19 in the test), scans still work
-  but joins stall: `wpa_supplicant` never starts an association, even
-  after restarting `net_server`. A reboot clears it. Not yet traced.
+- `ifconfig join` with a password could end in an invisible
+  `wpa_supplicant` window ("Connect to a WiFi network") that blocks every
+  later join. This is what looked like "joins stall after many driver
+  reloads". The network server takes a network's security from the scan
+  list; when the network isn't in it, the supplicant asks, password or
+  not. And the list was empty when it should not have been: leaving a
+  network empties it, but net80211 kept treating it as fresh for the next
+  60 seconds and answered a scan request with "done" without scanning.
+  Fix: an emptied scan list counts as stale, and `ifconfig join` scans
+  for the network first.
+- After a device's first close (`ifconfig down`), the kernel no longer
+  counted later opens of it, so replacing the driver file while the
+  interface was up again unloaded the driver under the network stack: a
+  general protection fault in `compat_control`. Fix: a device keeps its
+  link to the driver after a close.
 
 ## Layout
 
