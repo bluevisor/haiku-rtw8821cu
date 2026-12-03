@@ -8,6 +8,22 @@ FreeBSD `rtwn` driver running on Haiku's compatibility layer. Neither FreeBSD
 nor Haiku had support for this chip. The hardware sequences are translated
 from the Linux `rtw88` driver, used here under its BSD-3-Clause option.
 
+## Where it lives now
+
+Since December 2026 the driver is part of the author's Haiku patch stack,
+[bluevisor/haiku](https://github.com/bluevisor/haiku) (branch `bluevisor`,
+rebased onto each Haiku nightly). There the stock `realtekwifi` claims the
+RTL8821CU at boot, the firmware ships in the `haiku` package, and the Haiku
+problems below are fixed in Haiku's network layer instead of worked around
+in the driver. To use it on Haiku x86_64 nightly, add the package source
+and update:
+
+    pkgman add-repo https://bluevisor.github.io/haiku/x86_64
+    pkgman full-sync
+
+This repository stays as the development history: the stand-alone driver
+for R1/beta6, the register traces and the tools.
+
 ## Status
 
 Work in progress, tested on a single device: a Celeron J4125 mini PC running
@@ -57,29 +73,40 @@ The driver still has its bring-up guards:
 
 ## Haiku quirks found on the way
 
+The patch stack fixes the first four in Haiku itself; the stand-alone
+driver works around the first two.
+
 - `wpa_supplicant` reads the interface's media word and writes it back.
   Haiku answers that read with the active media, so the write pins the
   interface to the band it happened to be tuned to (often 2.4 GHz only).
-  The driver ignores the mode in a media change.
+  Fix: Haiku's media ioctl turns a written-back active media into the
+  configured one.
 - net80211 drops a retransmitted frame whenever its sequence number is not
   above the last one recorded for the node. The comparison ignores the
   wrap at 4096 and the record can come from another access point, so about
   half of all retransmissions are dropped as duplicates. If the reply to
   an authentication or association request arrives only as a
-  retransmission, the join times out. The driver now detects duplicates
-  of management frames itself, the way Linux does (same sender, same
-  sequence number), and clears the retry bit on the rest.
+  retransmission, the join times out. Fix: drop a retransmission only when
+  its sequence and fragment numbers equal the last ones, as Linux does.
+- Unloading a FreeBSD-derived driver lost one reference to the PCI bus
+  module, so the 11th unload after a boot ended in a kernel panic. Fix:
+  the PCI teardown forgets the module it released.
+- On nightlies since hrev60013, unloading any FreeBSD-derived Wi-Fi driver
+  panics (`mutex_destroy(): the lock ... is held by -32768`): the
+  interface address lock was destroyed twice, and a second destroy now
+  panics. Fix: destroy it once, when the interface is freed.
 - rtwn hands net80211 the signal strength in whole dB above the noise
   floor, but net80211 counts in half dB: `ifconfig list` halves the value
   and the Wi-Fi menus draw it as 0 to 100. Every network read half as
   strong as it was (an access point at -70 dBm showed 12 dB above noise
   and a quarter of the bars). The driver now reports half dB.
-- Unloading a FreeBSD-derived driver loses one reference to the PCI bus
-  module. The 11th unload after a boot ends in a kernel panic.
 - While any program still has a connection open over an interface, Haiku
   keeps the removed interface around as "busy" and refuses to create it
   again: `ifconfig ... up` fails with "General system error" after a
   driver reload.
+- After many driver reloads in one boot (19 in the test), scans still work
+  but joins stall: `wpa_supplicant` never starts an association, even
+  after restarting `net_server`. A reboot clears it. Not yet traced.
 
 ## Layout
 
@@ -99,7 +126,7 @@ source tree and run `jam realtekwifi`. `tools/vm-build.sh` does this on a
 build machine reached over ssh; the host names in the scripts are the
 author's.
 
-## Installing
+## Installing on R1/beta6
 
 1. Put the built driver at
    `/boot/system/non-packaged/add-ons/kernel/drivers/bin/realtekwifi8821c`
