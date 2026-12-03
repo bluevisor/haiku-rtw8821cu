@@ -15,7 +15,8 @@ I=/dev/net/realtekwifi/0
 
 if [ "$OUT" = leave ]; then
 	ssh -o ConnectTimeout=8 haiku-stick "
-ifconfig $I leave 2>&1 | head -2
+N=\$(ifconfig $I | sed -n 's/^.*Network: \\(.*\\), Address: .*\$/\\1/p')
+[ -n \"\$N\" ] && ifconfig $I leave \"\$N\" 2>&1 | head -2
 rm -f /boot/home/config/settings/system/keystore/* 2>/dev/null
 rm -f /boot/home/config/settings/network/wireless_networks 2>/dev/null
 ifconfig $I 2>&1 | grep -c 'Network:'
